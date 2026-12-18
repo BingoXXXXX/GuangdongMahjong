@@ -237,36 +237,178 @@ class MahjongView @JvmOverloads constructor(
         buttons.add("返回菜单" to Rect((w / 2 - w * 0.09f).toInt(), (h * 0.79f).toInt(), (w / 2 + w * 0.09f).toInt(), (h * 0.89f).toInt()))
     }
 
-    // ---------------- 牌绘制 ----------------
+    // ---------------- 牌绘制（真实麻将图案，纯 Canvas 绘制） ----------------
     private fun drawTile(canvas: Canvas, x: Float, y: Float, w: Float, h: Float, tile: Int, alpha: Float = 1f) {
-        tileFace.alpha = (255 * alpha).toInt()
+        val a = (255 * alpha).toInt()
+        tileFace.alpha = a
         val r = RectF(x, y, x + w, y + h)
         canvas.drawRoundRect(r, w * 0.12f, w * 0.12f, tileFace)
+        paint.alpha = 255
         paint.style = Paint.Style.STROKE
         paint.color = if (tile == Tiles.JOKER) Color.rgb(210, 60, 50) else Color.rgb(90, 90, 90)
         paint.strokeWidth = if (tile == Tiles.JOKER) Math.max(2f, w * 0.05f) else 1f
         canvas.drawRoundRect(r, w * 0.12f, w * 0.12f, paint)
         paint.style = Paint.Style.FILL
 
-        textPaint.alpha = (255 * alpha).toInt()
-        if (tile == Tiles.JOKER) {
-            textPaint.color = Color.rgb(210, 40, 35)
-            textPaint.textSize = h * 0.52f
-            canvas.drawText("中", x + w / 2, y + h * 0.70f, textPaint)
-        } else {
-            textPaint.color = when {
-                tile < 9 -> Color.rgb(30, 60, 150)     // 万 蓝
-                tile < 18 -> Color.rgb(30, 120, 50)    // 条 绿
-                tile < 27 -> Color.rgb(150, 40, 40)    // 筒 红
-                else -> Color.rgb(20, 20, 20)          // 字牌
-            }
-            textPaint.textSize = h * 0.42f
-            val label = if (tile < 27) "${Tiles.rankOf(tile)}" else Tiles.HONOR_NAMES[tile - 27]
-            canvas.drawText(label, x + w / 2, y + h * 0.55f, textPaint)
-            textPaint.textSize = h * 0.24f
-            canvas.drawText(if (tile < 9) "万" else if (tile < 18) "条" else if (tile < 27) "筒" else "", x + w / 2, y + h * 0.86f, textPaint)
+        val pad = w * 0.11f
+        val ix = x + pad; val iy = y + h * 0.07f
+        val iw = w - pad * 2; val ih = h * 0.86f
+        when {
+            tile == Tiles.JOKER -> drawZhong(canvas, ix, iy, iw, ih, a)
+            tile < 9 -> drawWan(canvas, tile + 1, ix, iy, iw, ih, a)
+            tile < 18 -> drawTiao(canvas, tile - 8, ix, iy, iw, ih, a)
+            tile < 27 -> drawTong(canvas, tile - 17, ix, iy, iw, ih, a)
+            else -> drawHonor(canvas, tile - 27, ix, iy, iw, ih, a)
         }
         textPaint.alpha = 255
+        paint.alpha = 255
+    }
+
+    /** 红中（癞子）：红色书法"中"，牌框已加红边 */
+    private fun drawZhong(canvas: Canvas, x: Float, y: Float, w: Float, h: Float, a: Int) {
+        textPaint.alpha = a
+        textPaint.color = Color.rgb(200, 32, 28)
+        textPaint.textSize = h * 0.9f
+        textPaint.textAlign = Paint.Align.CENTER
+        canvas.drawText("中", x + w / 2, y + h * 0.84f, textPaint)
+        textPaint.alpha = 255
+    }
+
+    /** 万子：上方蓝色中文数字，下方红色"萬" */
+    private fun drawWan(canvas: Canvas, rank: Int, x: Float, y: Float, w: Float, h: Float, a: Int) {
+        textPaint.alpha = a
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.color = Color.rgb(25, 60, 150)
+        textPaint.textSize = h * 0.52f
+        canvas.drawText(Tiles.CN_NUM[rank], x + w / 2, y + h * 0.54f, textPaint)
+        textPaint.color = Color.rgb(188, 38, 32)
+        textPaint.textSize = h * 0.36f
+        canvas.drawText("萬", x + w / 2, y + h * 0.96f, textPaint)
+        textPaint.alpha = 255
+    }
+
+    /** 条子：1条画孔雀，2-9条画竹节阵列 */
+    private fun drawTiao(canvas: Canvas, rank: Int, x: Float, y: Float, w: Float, h: Float, a: Int) {
+        if (rank == 1) { drawBird(canvas, x, y, w, h, a); return }
+        val pts = layout(rank)
+        val bw = w * (if (rank <= 3) 0.32f else if (rank <= 6) 0.26f else 0.2f)
+        val bh = h * (if (rank <= 3) 0.26f else if (rank <= 6) 0.2f else 0.15f)
+        for ((nx, ny) in pts) {
+            val middle = rank == 5 && nx == 0.5f && ny == 0.5f
+            drawBamboo(canvas, x + nx * w, y + ny * h, bw, bh, a, middle)
+        }
+    }
+
+    private fun drawBamboo(canvas: Canvas, cx: Float, cy: Float, bw: Float, bh: Float, a: Int, red: Boolean) {
+        paint.alpha = a
+        paint.style = Paint.Style.FILL
+        paint.color = if (red) Color.rgb(198, 42, 38) else Color.rgb(35, 132, 68)
+        canvas.drawRoundRect(RectF(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2), bw * 0.35f, bw * 0.35f, paint)
+        paint.color = Color.rgb(16, 92, 44)
+        paint.strokeWidth = Math.max(1f, bw * 0.11f)
+        paint.style = Paint.Style.STROKE
+        canvas.drawLine(cx - bw * 0.42f, cy - bh * 0.26f, cx + bw * 0.42f, cy - bh * 0.26f, paint)
+        canvas.drawLine(cx - bw * 0.42f, cy + bh * 0.26f, cx + bw * 0.42f, cy + bh * 0.26f, paint)
+        paint.style = Paint.Style.FILL
+        paint.alpha = 255
+    }
+
+    /** 1条：孔雀（简化）：绿身、头、黄喙、彩色尾羽、眼睛 */
+    private fun drawBird(canvas: Canvas, x: Float, y: Float, w: Float, h: Float, a: Int) {
+        val cx = x + w / 2; val cy = y + h * 0.56f
+        paint.alpha = a
+        paint.style = Paint.Style.FILL
+        paint.color = Color.rgb(32, 126, 66)
+        canvas.drawOval(RectF(cx - w * 0.30f, cy - h * 0.02f, cx + w * 0.18f, cy + h * 0.34f), paint)
+        paint.color = Color.rgb(20, 104, 54)
+        canvas.drawCircle(cx + w * 0.16f, cy - h * 0.06f, w * 0.15f, paint)
+        paint.color = Color.rgb(235, 165, 40)
+        val beak = Path().apply {
+            moveTo(cx + w * 0.27f, cy - h * 0.08f)
+            lineTo(cx + w * 0.45f, cy - h * 0.01f)
+            lineTo(cx + w * 0.27f, cy + h * 0.05f)
+            close()
+        }
+        canvas.drawPath(beak, paint)
+        paint.strokeWidth = Math.max(1.5f, w * 0.055f)
+        paint.style = Paint.Style.STROKE
+        val tail = intArrayOf(Color.rgb(220, 48, 42), Color.rgb(28, 88, 178), Color.rgb(232, 172, 38))
+        for (i in 0..2) {
+            paint.color = tail[i]
+            canvas.drawLine(cx - w * 0.18f, cy + h * 0.12f, cx - w * 0.42f, cy - h * (0.10f + i * 0.11f), paint)
+        }
+        paint.style = Paint.Style.FILL
+        paint.color = Color.rgb(0, 0, 0)
+        canvas.drawCircle(cx + w * 0.2f, cy - h * 0.09f, w * 0.035f, paint)
+        paint.alpha = 255
+    }
+
+    /** 筒子：1筒大同心圆，2-9筒铜钱圆阵列 */
+    private fun drawTong(canvas: Canvas, rank: Int, x: Float, y: Float, w: Float, h: Float, a: Int) {
+        if (rank == 1) {
+            val cols = intArrayOf(Color.rgb(30, 82, 172), Color.rgb(244, 240, 230), Color.rgb(198, 42, 38), Color.rgb(244, 240, 230), Color.rgb(30, 128, 66))
+            val fr = floatArrayOf(1f, 0.82f, 0.64f, 0.44f, 0.24f)
+            val rad = Math.min(w, h) * 0.4f
+            paint.alpha = a; paint.style = Paint.Style.FILL
+            for (i in cols.indices) { paint.color = cols[i]; canvas.drawCircle(x + w / 2, y + h / 2, rad * fr[i], paint) }
+            paint.alpha = 255
+            return
+        }
+        val pts = layout(rank)
+        val rad = Math.min(w, h) * (if (rank <= 3) 0.16f else if (rank <= 6) 0.13f else 0.1f)
+        for ((nx, ny) in pts) {
+            val col = if ((nx * 10).toInt() % 2 == 0) Color.rgb(30, 82, 172) else Color.rgb(190, 45, 40)
+            drawCoin(canvas, x + nx * w, y + ny * h, rad, col, a)
+        }
+    }
+
+    private fun drawCoin(canvas: Canvas, cx: Float, cy: Float, rad: Float, color: Int, a: Int) {
+        paint.alpha = a; paint.style = Paint.Style.FILL
+        paint.color = color; canvas.drawCircle(cx, cy, rad, paint)
+        paint.color = Color.rgb(252, 250, 242); canvas.drawCircle(cx, cy, rad * 0.62f, paint)
+        paint.color = color; canvas.drawCircle(cx, cy, rad * 0.3f, paint)
+        paint.alpha = 255
+    }
+
+    /** 字牌：东南西北书法字、發、白板 */
+    private fun drawHonor(canvas: Canvas, idx: Int, x: Float, y: Float, w: Float, h: Float, a: Int) {
+        when (idx) {
+            0, 1, 2, 3 -> {
+                textPaint.alpha = a; textPaint.color = Color.rgb(24, 48, 122)
+                textPaint.textSize = h * 0.82f; textPaint.textAlign = Paint.Align.CENTER
+                canvas.drawText(Tiles.HONOR_NAMES[idx], x + w / 2, y + h * 0.82f, textPaint)
+                textPaint.alpha = 255
+            }
+            4 -> drawZhong(canvas, x, y, w, h, a)
+            5 -> {
+                textPaint.alpha = a; textPaint.color = Color.rgb(24, 116, 52)
+                textPaint.textSize = h * 0.82f; textPaint.textAlign = Paint.Align.CENTER
+                canvas.drawText("發", x + w / 2, y + h * 0.82f, textPaint)
+                textPaint.alpha = 255
+            }
+            else -> { // 白板：蓝色双线方框
+                paint.alpha = a; paint.style = Paint.Style.STROKE
+                paint.color = Color.rgb(34, 82, 162); paint.strokeWidth = Math.max(2f, w * 0.05f)
+                canvas.drawRect(RectF(x + w * 0.16f, y + h * 0.16f, x + w * 0.84f, y + h * 0.84f), paint)
+                paint.strokeWidth = 1f
+                canvas.drawRect(RectF(x + w * 0.24f, y + h * 0.23f, x + w * 0.76f, y + h * 0.77f), paint)
+                paint.style = Paint.Style.FILL; paint.alpha = 255
+            }
+        }
+    }
+
+    /** 点数布局：返回归一化坐标（列,行） */
+    private fun layout(n: Int): List<Pair<Float, Float>> = when (n) {
+        1 -> listOf(0.5f to 0.5f)
+        2 -> listOf(0.5f to 0.27f, 0.5f to 0.73f)
+        3 -> listOf(0.5f to 0.2f, 0.5f to 0.5f, 0.5f to 0.8f)
+        4 -> listOf(0.3f to 0.28f, 0.7f to 0.28f, 0.3f to 0.72f, 0.7f to 0.72f)
+        5 -> listOf(0.3f to 0.24f, 0.7f to 0.24f, 0.5f to 0.5f, 0.3f to 0.76f, 0.7f to 0.76f)
+        6 -> listOf(0.3f to 0.2f, 0.7f to 0.2f, 0.3f to 0.5f, 0.7f to 0.5f, 0.3f to 0.8f, 0.7f to 0.8f)
+        7 -> listOf(0.5f to 0.12f, 0.3f to 0.38f, 0.7f to 0.38f, 0.3f to 0.62f, 0.7f to 0.62f, 0.3f to 0.86f, 0.7f to 0.86f)
+        8 -> listOf(0.3f to 0.15f, 0.7f to 0.15f, 0.3f to 0.38f, 0.7f to 0.38f, 0.3f to 0.62f, 0.7f to 0.62f, 0.3f to 0.85f, 0.7f to 0.85f)
+        9 -> listOf(0.25f to 0.17f, 0.5f to 0.17f, 0.75f to 0.17f, 0.25f to 0.5f, 0.5f to 0.5f, 0.75f to 0.5f, 0.25f to 0.83f, 0.5f to 0.83f, 0.75f to 0.83f)
+        else -> emptyList()
     }
 
     private fun drawTileBack(canvas: Canvas, x: Float, y: Float, w: Float, h: Float) {
