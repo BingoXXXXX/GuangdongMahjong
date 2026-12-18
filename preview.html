@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>广东麻将·红中癞子 — 界面预览</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#0c1f17; display:flex; flex-direction:column; align-items:center; min-height:100vh; font-family: -apple-system,"Microsoft YaHei",sans-serif; }
+  .bar { width:100%; max-width:1200px; padding:18px 20px 12px; color:#e9f2ec; }
+  .bar h1 { font-size:19px; font-weight:600; letter-spacing:1px; }
+  .bar p { font-size:13px; color:#9fc4ae; margin-top:6px; }
+  .frame { width:100%; max-width:1200px; aspect-ratio:16/9; border-radius:14px; overflow:hidden; box-shadow:0 12px 40px rgba(0,0,0,.5); }
+  canvas { width:100%; height:100%; display:block; }
+  .note { width:100%; max-width:1200px; color:#9fc4ae; font-size:13px; line-height:1.8; padding:14px 20px 30px; }
+  .note b { color:#f0d98a; font-weight:600; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <h1>广东麻将 · 红中癞子　界面预览</h1>
+    <p>单人对电脑 · 安卓17 / 鸿蒙4.2 · 三档难度 — 以下为游戏内牌桌画面（Canvas 实时绘制复刻）</p>
+  </div>
+  <div class="frame"><canvas id="c" width="1200" height="675"></canvas></div>
+  <div class="note">
+    说明：这是与 Kotlin 版本<b>同一套绘制逻辑</b>的预览。<b>红中</b>为癞子（红框红字），可代替任意牌胡牌。
+    实际 APK 中可点击手牌选中并出牌，右侧有「自摸 / 暗杠 / 出牌 / 碰 / 杠 / 胡 / 过」按钮，底部可选择难度与下一局。
+  </div>
+
+<script>
+const cv = document.getElementById('c'), x = cv.getContext('2d');
+const W = 1200, H = 675, J = 31;
+const CN=['','一','二','三','四','五','六','七','八','九'];
+const HONOR=['东','南','西','北','中','发','白'];
+function name(t){ return t<27 ? CN[t%9+1]+['万','条','筒'][Math.floor(t/9)] : HONOR[t-27]; }
+function rr(px,py,w,h,r){ x.beginPath(); x.roundRect(px,py,w,h,r); }
+function tile(px,py,w,h,t,a=1){
+  x.globalAlpha=a;
+  rr(px,py,w,h,w*0.12); x.fillStyle='#faf8f0'; x.fill();
+  rr(px,py,w,h,w*0.12); x.lineWidth = t===J? Math.max(2,w*0.05):1.2; x.strokeStyle = t===J? '#d23c32':'#5a5a5a'; x.stroke();
+  x.textAlign='center'; x.fillStyle = t===J? '#d22823' : (t<9?'#1e3c96':t<18?'#1e7832':t<27?'#962828':'#141414');
+  if(t===J){ x.font=`bold ${h*0.5}px sans-serif`; x.fillText('中',px+w/2,py+h*0.72); }
+  else { x.font=`bold ${h*0.44}px sans-serif`; x.fillText(t<27?''+(t%9+1):HONOR[t-27],px+w/2,py+h*0.56);
+         x.font=`${h*0.24}px sans-serif`; x.fillText(t<9?'万':t<18?'条':t<27?'筒':'',px+w/2,py+h*0.88); }
+  x.globalAlpha=1;
+}
+function back(px,py,w,h){ rr(px,py,w,h,w*0.12); x.fillStyle='#1c6e54'; x.fill(); rr(px,py,w,h,w*0.12); x.lineWidth=1; x.strokeStyle='#b4dcc8'; x.stroke(); }
+function btn(label,px,py,w,h,color){ rr(px,py,w,h,h*0.18); x.fillStyle=color; x.fill(); x.fillStyle = color==='#e6b43c'?'#3c280a':'#fff'; x.font=`600 ${h*0.42}px sans-serif`; x.textAlign='center'; x.fillText(label,px+w/2,py+h*0.65); }
+function draw(){
+  x.fillStyle='#095c3a'; x.fillRect(0,0,W,H);
+  x.textAlign='left'; x.fillStyle='#eaf6ee'; x.font='600 20px sans-serif';
+  x.fillText('第 3 局   难度:HARD   庄家:阿强   余牌:47', 24, 34);
+  x.textAlign='center'; x.fillStyle='#ffe696'; x.font='600 21px sans-serif';
+  x.fillText('轮到你出牌', W/2, 66);
+
+  const sw=36, sh=sw*1.35;
+  let sx=W/2-13*sw/2; for(let i=0;i<13;i++) back(sx+i*sw, 74, sw, sh);
+  for(let i=0;i<13;i++) back(14, 135+i*sh*0.55, sw, sh);
+  for(let i=0;i<13;i++) back(W-14-sw, 135+i*sh*0.55, sw, sh);
+
+  const cx=W/2, cy=H*0.47, dw=31, dh=dw*1.35;
+  const rivers=[ [[0,1,2],[3,4,5]], [[9,10,11]], [[18,19,20],[21,22]], [[27,28],[29]] ];
+  const pos=[ [cx-dw*6,cy+dh*1.6],[cx+dw*2,cy-dh*2.2],[cx-dw*6,cy-dh*3.4],[cx-dw*11,cy-dh*2.2] ];
+  rivers.forEach((grp,p)=>grp.forEach((row,r)=>row.forEach((t,c)=>tile(pos[p][0]+c*dw*1.05, pos[p][1]+r*dh*1.05, dw,dh,t,0.85))));
+
+  x.textAlign='center'; x.fillStyle='#ffdc78'; x.font='20px sans-serif';
+  x.fillText('打出: 六万', W/2, H*0.30);
+
+  const hand=[0,1,2,3,4,5,6,7,8,11,12,13,27,31];
+  const tw=Math.min(W/15.5,H/7.2), th=tw*1.38, tsx=W/2-hand.length*tw/2, tsy=H-th-14;
+  hand.forEach((t,i)=>tile(tsx+i*tw, tsy, tw,th,t));
+
+  btn('自摸', W*0.74, H*0.36, W*0.085, H*0.12, '#e65a50');
+  btn('暗杠', W*0.74, H*0.495, W*0.085, H*0.12, '#78aae6');
+  btn('出牌', W*0.74, H*0.63, W*0.085, H*0.12, '#fae6a0');
+}
+draw();
+</script>
+</body>
+</html>
