@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.GuangdongMahjong" parent="android:Theme.Material.Light.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/felt_bg</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+    <color name="felt_bg">#FF0B5E3A</color>
+</resources>
