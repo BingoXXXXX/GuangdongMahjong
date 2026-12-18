@@ -9,8 +9,7 @@
 
 ## 牌面素材
 
-`app/src/main/assets/tiles/` 下的麻将牌图片来自
-[FluffyStuff/riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles)，以 [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) 授权使用。
+全套牌面+牌背来自 [xiyoufang/mahjong](https://github.com/xiyoufang/mahjong)（开源 Cocos2d-x 中国麻将游戏，国内常见样式：红字萬、凤凰一条、编织六索、绿牌背），取其 `Resources/res/GameLayer/Mahjong/2` 竖牌图。
 
 ## 应用图标
 

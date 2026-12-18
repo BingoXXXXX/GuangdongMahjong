@@ -10,17 +10,21 @@ import kotlin.math.min
 object WinChecker {
     private const val J = Tiles.JOKER
 
-    // 番种名称与番值
-    const val FAN_CHICKEN = "鸡胡"          // 底
-    const val FAN_PING = "平胡"             // 1
-    const val FAN_PUNG = "碰碰胡"           // 4
-    const val FAN_SEVEN = "七对"            // 4
-    const val FAN_MIXED = "混一色"          // 4
-    const val FAN_PURE = "清一色"           // 8
-    const val FAN_HALF = "门清"             // 1
-    const val FAN_SELFDRAW = "自摸"         // 1
-    const val FAN_KONGFLOWER = "杠上开花"   // 2
-    const val FAN_LAST = "海底捞月"         // 2
+    // 番种名称与番值（主流广东红中麻将分值：括号为加番值，总番=底1+各项）
+    const val FAN_CHICKEN = "鸡胡"          // 底 1
+    const val FAN_PING = "平胡"             // +1（总2）
+    const val FAN_PUNG = "碰碰胡"           // +2（总3）
+    const val FAN_SEVEN = "七对"            // +3（总4）
+    const val FAN_MIXED = "混一色"          // +2（总3）
+    const val FAN_PURE = "清一色"           // +5（总6）
+    const val FAN_ALLHONOR = "字一色"       // +7（总8）
+    const val FAN_BIG3 = "大三元"           // +7（总8）
+    const val FAN_HALF = "门清"             // +1
+    const val FAN_SELFDRAW = "自摸"         // +1
+    const val FAN_KONGFLOWER = "杠上开花"   // +1
+    const val FAN_LAST = "海底捞月"         // +1
+    const val FAN_ROBBING = "抢杠"          // +1
+    const val FAN_JOKER = "红中"            // 每张 +1
 
     private data class Decomposition(val melds: List<Meld>, val pairTile: Int, val pairWilds: Int, val sevenPairs: Boolean)
 
@@ -39,7 +43,7 @@ object WinChecker {
         val seven = checkSevenPairs(counts, jokers)
         val dec = pickBetter(standard, seven) ?: return null
 
-        return buildResult(dec, ctx)
+        return buildResult(dec, ctx, jokers)
     }
 
     /** 听牌判定：hand(13张) + 某张牌能胡则返回所有可胡的牌 */
@@ -169,18 +173,18 @@ object WinChecker {
         return null
     }
 
-    private fun buildResult(dec: Decomposition, ctx: WinContext): WinResult {
+    private fun buildResult(dec: Decomposition, ctx: WinContext, jokerCount: Int): WinResult {
         val fans = ArrayList<Fan>()
         var base = 1 // 鸡胡底
 
         if (dec.sevenPairs) {
-            base = 4
-            fans.add(Fan(FAN_SEVEN, 4))
+            base += 3
+            fans.add(Fan(FAN_SEVEN, 3))
         } else {
             val allChow = dec.melds.isNotEmpty() && dec.melds.all { it.type == Meld.Type.CHOW }
             val allPung = dec.melds.isNotEmpty() && dec.melds.all { it.type == Meld.Type.PUNG }
             if (allChow) { base += 1; fans.add(Fan(FAN_PING, 1)) }
-            if (allPung) { base += 4; fans.add(Fan(FAN_PUNG, 4)) }
+            if (allPung) { base += 2; fans.add(Fan(FAN_PUNG, 2)) }
 
             // 花色判定（以面子代表牌 + 将牌为准）
             val suits = HashSet<Int>()
@@ -188,16 +192,22 @@ object WinChecker {
             if (dec.pairTile >= 0) suits.add(suitOfRep(dec.pairTile))
             val numeric = suits.filter { it in 0..2 }
             val hasHonor = suits.contains(4)
-            if (numeric.size == 1 && !hasHonor) { base += 8; fans.add(Fan(FAN_PURE, 8)) }
-            else if (numeric.size == 1 && hasHonor || numeric.isEmpty() && hasHonor) {
-                base += 4; fans.add(Fan(FAN_MIXED, 4))
+            // 大三元：中发白三副刻子（癞子可代表）
+            if (dec.melds.count { it.type == Meld.Type.PUNG && it.tile >= 31 } >= 3) {
+                base += 7; fans.add(Fan(FAN_BIG3, 7))
             }
+            if (numeric.size == 1 && !hasHonor) { base += 5; fans.add(Fan(FAN_PURE, 5)) }
+            else if (numeric.isEmpty() && hasHonor) { base += 7; fans.add(Fan(FAN_ALLHONOR, 7)) }
+            else if (numeric.size == 1 && hasHonor) { base += 2; fans.add(Fan(FAN_MIXED, 2)) }
         }
 
+        // 手里每张红中（含作癞子使用的）加 1 番
+        if (jokerCount > 0) { base += jokerCount; fans.add(Fan("$FAN_JOKER×$jokerCount", jokerCount)) }
         if (ctx.concealed) { base += 1; fans.add(Fan(FAN_HALF, 1)) }
         if (ctx.selfDraw) { base += 1; fans.add(Fan(FAN_SELFDRAW, 1)) }
-        if (ctx.afterKong) { base += 2; fans.add(Fan(FAN_KONGFLOWER, 2)) }
-        if (ctx.lastTile) { base += 2; fans.add(Fan(FAN_LAST, 2)) }
+        if (ctx.afterKong) { base += 1; fans.add(Fan(FAN_KONGFLOWER, 1)) }
+        if (ctx.lastTile) { base += 1; fans.add(Fan(FAN_LAST, 1)) }
+        if (ctx.robbingKong) { base += 1; fans.add(Fan(FAN_ROBBING, 1)) }
 
         if (fans.isEmpty()) fans.add(Fan(FAN_CHICKEN, 0))
         return WinResult(fans, base, base, dec.sevenPairs, dec.melds, dec.pairTile, dec.pairWilds, ctx)

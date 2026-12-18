@@ -1,5 +1,6 @@
 package com.bingoxxxxx.gdmahjong.game
 
+import kotlin.math.min
 import kotlin.random.Random
 
 /**
@@ -21,6 +22,10 @@ class GameEngine(private val random: Random = Random.Default) {
     var lastFrom = -1
     /** 刚摸到还没打出的牌（用于自摸/杠判定），-1 表示无 */
     var pendingDraw = -1
+    /** 上一张牌是否为杠后补摸（杠上开花判定用） */
+    var lastKongDraw = false
+    /** 最近一次明杠的放杠者（包杠判定：放杠→杠上开花，放杠者包三家），-1 表示无 */
+    var lastKongFrom = -1
 
     fun startRound(dealerId: Int = dealer) {
         dealer = dealerId
@@ -32,7 +37,7 @@ class GameEngine(private val random: Random = Random.Default) {
         current = dealer
         pendingDraw = players[dealer].hand.last()
         phase = Phase.DISCARD
-        sortHand(dealer)
+        // 不自动排序，保留玩家摸牌顺序，可手动拖动理牌
     }
 
     fun sortHand(pid: Int) { players[pid].hand.sort() }
@@ -47,7 +52,7 @@ class GameEngine(private val random: Random = Random.Default) {
         val t = wall.removeAt(wall.lastIndex)
         players[pid].hand.add(t)
         pendingDraw = t
-        sortHand(pid)
+        lastKongDraw = false
         phase = Phase.DISCARD
         current = pid
         return t
@@ -71,12 +76,11 @@ class GameEngine(private val random: Random = Random.Default) {
 
     fun selfWinOptions(pid: Int): WinResult? {
         if (players[pid].hand.size != 14) return null
-        val afterKong = false
         val last = wall.isEmpty()
         return WinChecker.check(players[pid].hand, WinContext(
             selfDraw = true,
             concealed = players[pid].melds.all { it.isKong && it.fromPlayer == -1 },
-            afterKong = afterKong,
+            afterKong = lastKongDraw && pendingDraw >= 0,
             lastTile = last,
             isDealer = players[pid].isDealer
         ))
@@ -92,6 +96,8 @@ class GameEngine(private val random: Random = Random.Default) {
         lastTile = tile
         lastFrom = pid
         pendingDraw = -1
+        lastKongDraw = false
+        lastKongFrom = -1
         phase = Phase.CLAIM
 
         val responses = HashMap<Int, List<ClaimOption>>()
@@ -145,12 +151,21 @@ class GameEngine(private val random: Random = Random.Default) {
         players[pid].melds.add(Meld.kong(tile, 0, from, concealed))
         current = pid
         phase = Phase.DISCARD
+        // 记录放杠者（包杠判定用）；暗杠/加杠无放杠者
+        lastKongFrom = if (concealed) -1 else from
+        // 杠分：明杠由点杠者出 1 分，暗杠三家各出 1 分
+        if (concealed) {
+            for (p in players) if (p.id != pid) { p.score -= 1; players[pid].score += 1 }
+        } else if (from >= 0) {
+            players[from].score -= 1
+            players[pid].score += 1
+        }
         // 杠后补一张
         if (wall.isNotEmpty()) {
             val t = wall.removeAt(wall.lastIndex)
             hand.add(t)
             pendingDraw = t
-            sortHand(pid)
+            lastKongDraw = true
         }
     }
 
@@ -159,25 +174,65 @@ class GameEngine(private val random: Random = Random.Default) {
         players[pid].melds.add(Meld.kong(tile, 0, -1, true))
         current = pid
         phase = Phase.DISCARD
+        // 暗杠分：三家各出 1 分
+        for (p in players) if (p.id != pid) { p.score -= 1; players[pid].score += 1 }
         if (wall.isNotEmpty()) {
             val t = wall.removeAt(wall.lastIndex)
-            players[pid].hand.add(t); pendingDraw = t; sortHand(pid)
+            players[pid].hand.add(t); pendingDraw = t
+            lastKongDraw = true
         }
     }
 
-    /** 胡牌结算：winner 赢，若为点炮则 loser 单独付，自摸三家各付 */
-    fun settle(winner: Int, result: WinResult, loser: Int = -1): List<Pair<Int, Int>> {
+    /** 马牌对应风位：0东 1南 2西 3北。数牌 1/5/9→东、2/6→南、3/7→西、4/8→北；字牌按本身；中发白→东 */
+    fun windSeatOf(tile: Int): Int = when {
+        tile < 27 -> when (tile % 9) { 0, 4, 8 -> 0; 1, 5 -> 1; 2, 6 -> 2; else -> 3 }
+        tile <= 30 -> tile - 27
+        else -> 0
+    }
+
+    /** 胡牌后翻牌尾 6 张马牌 */
+    fun flipHorses(count: Int = 6): List<Int> =
+        if (wall.size >= count) wall.subList(0, count).toList() else wall.toList()
+
+    /** 胡牌结算：翻马 → 中马每只+1番，赢家每杠多算一只马 → 8番封顶 → 自摸三家平摊 / 放铳者包牌；放杠致杠上开花由放杠者包三家 */
+    fun settle(winner: Int, result: WinResult, loser: Int = -1): SettleDetail {
+        val winnerWind = (winner - dealer + 4) % 4
+        val horses = flipHorses().map { t -> t to (windSeatOf(t) == winnerWind) }
+        val horseHits = horses.count { it.second }
+        // 杠算马：赢家每有一个杠，多算一只马
+        val kongCount = players[winner].melds.count { it.isKong }
+        val baseFan = result.totalFan
+        val capped = baseFan + horseHits + kongCount > 8
+        val finalFan = min(baseFan + horseHits + kongCount, 8)
+
         val delta = IntArray(4)
-        val unit = result.totalFan * 2
+        // 包杠：放杠者放的牌被杠、杠家杠上开花自摸 → 放杠者包赔三家
+        val baoJia = if (result.context.selfDraw && result.context.afterKong && lastKongFrom >= 0) lastKongFrom else -1
         if (result.context.selfDraw) {
-            for (p in players) if (p.id != winner) { delta[p.id] -= unit; delta[winner] += unit }
+            if (baoJia >= 0) {
+                delta[baoJia] -= finalFan * 3
+                delta[winner] += finalFan * 3
+            } else {
+                for (p in players) if (p.id != winner) { delta[p.id] -= finalFan; delta[winner] += finalFan }
+            }
         } else {
-            delta[loser] -= unit * 2
-            delta[winner] += unit * 2
+            val l = if (loser >= 0) loser else (winner + 1) % 4
+            delta[l] -= finalFan * 3
+            delta[winner] += finalFan * 3
         }
         for (p in players) p.score += delta[p.id]
         phase = Phase.OVER
-        return players.map { it.id to delta[it.id] }
+        return SettleDetail(
+            winner = winner,
+            loser = if (result.context.selfDraw) baoJia else loser,
+            horses = horses,
+            hitCount = horseHits,
+            kongCount = kongCount,
+            baseFan = baseFan,
+            finalFan = finalFan,
+            capped = capped,
+            delta = players.map { it.id to delta[it.id] }
+        )
     }
 
     fun nextDealer(): Int = (dealer + 1) % 4

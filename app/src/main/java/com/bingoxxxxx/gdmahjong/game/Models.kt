@@ -26,7 +26,21 @@ data class WinContext(
     val afterKong: Boolean = false,
     val lastTile: Boolean = false,
     val concealed: Boolean = true,
-    val isDealer: Boolean = false
+    val isDealer: Boolean = false,
+    val robbingKong: Boolean = false
+)
+
+/** 一局结算详情（含翻马） */
+data class SettleDetail(
+    val winner: Int,
+    val loser: Int,                        // -1 = 自摸（≥0 且自摸时为包杠的放杠者）
+    val horses: List<Pair<Int, Boolean>>,  // 翻开的马牌 → 是否中马（对应赢家）
+    val hitCount: Int,                     // 翻马中马数
+    val kongCount: Int,                    // 赢家杠数（每杠多算一只马）
+    val baseFan: Int,                      // 封顶前总番（番型+红中+加番，不含马）
+    val finalFan: Int,                     // 封顶后总番（含翻马+杠马）
+    val capped: Boolean,                   // 是否触发 8 番封顶
+    val delta: List<Pair<Int, Int>>        // 每家积分变动
 )
 
 data class WinResult(
