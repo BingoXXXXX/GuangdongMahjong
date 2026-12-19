@@ -300,56 +300,64 @@ function draw(){
 
 function drawSettings(){
   x.fillStyle='rgba(8,12,10,.93)';x.fillRect(0,0,W,H);
-  x.textAlign='center';x.fillStyle='#fff';x.font='600 42px sans-serif';
-  x.fillText('设 置',W/2,H*.11);
+  x.textAlign='center';x.fillStyle='#fff';x.font='600 40px sans-serif';
+  x.fillText('设 置',W/2,H*.105);
+  btn('关闭',W*.85,H*.035,W*.11,H*.07,'#a05046');
   x.fillStyle='#c8ebd2';x.font='600 24px sans-serif';
-  x.fillText(AI_NAMES.map((n,i)=>n+' '+fmtP(scores[i])).join('      '),W/2,H*.185);
+  x.fillText(AI_NAMES.map((n,i)=>n+' '+fmtP(scores[i])).join('      '),W/2,H*.195);
   x.fillStyle='#ffe082';x.font='600 22px sans-serif';
-  x.fillText('难度',W/2,H*.25);
+  x.fillText('难度',W/2,H*.27);
   const dw2=W*.17;
   ['简单','普通','困难'].forEach((n,i)=>{
-    btn(n,W/2-dw2*1.6+i*dw2*1.08,H*.265,dw2,H*.08,difficulty===i?'#78be82':'#506e5f');
+    btn(n,W/2-dw2*1.6+i*dw2*1.08,H*.29,dw2,H*.095,difficulty===i?'#78be82':'#506e5f');
   });
   x.fillStyle='#ffe082';
-  x.fillText('每马积分（最低0.5）',W/2,H*.425);
+  x.fillText('每马积分（最低0.5）',W/2,H*.44);
   const pw=W*.12;
-  btn('－',W/2-W*.26,H*.44,pw,H*.075,'#506e5f');
-  btn(fmtP(horsePts),W/2-pw/2,H*.44,pw,H*.075,'#3c554b');
-  btn('＋',W/2+W*.26-pw,H*.44,pw,H*.075,'#506e5f');
-  btn('训练模式：'+(training?'开':'关'),W/2-W*.31,H*.505,W*.62,H*.07,training?'#78be82':'#506e5f');
-  btn('跳过这一局',W/2-W*.31,H*.585,W*.62,H*.08,'#6e9680');
-  btn('出牌记录',W/2-W*.31,H*.66,W*.62,H*.08,'#7882aa');
-  btn('重置积分',W/2-W*.31,H*.735,W*.30,H*.08,'#969ea5');
-  btn('清空所有积分',W/2+W*.01,H*.735,W*.30,H*.08,'#969ea5');
-  btn('关闭',W/2-W*.16,H*.82,W*.32,H*.08,'#a05046');
+  btn('－',W/2-W*.26,H*.46,pw,H*.085,'#506e5f');
+  btn(fmtP(horsePts),W/2-pw/2,H*.46,pw,H*.085,'#3c554b');
+  btn('＋',W/2+W*.26-pw,H*.46,pw,H*.085,'#506e5f');
+  btn('训练模式：'+(training?'开':'关'),W/2-W*.31,H*.585,W*.62,H*.075,training?'#78be82':'#506e5f');
+  btn('跳过这一局',W/2-W*.31,H*.69,W*.62,H*.075,'#6e9680');
+  btn('出牌记录',W/2-W*.31,H*.795,W*.62,H*.075,'#7882aa');
+  btn('重置积分（恢复200）',W/2-W*.31,H*.90,W*.62,H*.075,'#969ea5');
 }
 function drawRecords(){
   x.fillStyle='rgba(8,12,10,.96)';x.fillRect(0,0,W,H);
-  x.textAlign='center';x.fillStyle='#fff';x.font='600 40px sans-serif';
-  x.fillText('已出牌记录',W/2,H*.09);
+  x.textAlign='center';x.fillStyle='#fff';x.font='600 36px sans-serif';
+  x.fillText('已出牌记录',W/2,H*.08);
   const cnt={};
   rivers.forEach(rv=>rv.forEach(t=>cnt[t]=(cnt[t]||0)+1));
-  const list=[];
-  for(let t=0;t<34;t++){const n=cnt[t]||0;if(n>0)list.push([t,n]);}
-  list.sort((a,b)=>b[1]-a[1]||a[0]-b[0]);
-  if(!list.length){
-    x.fillStyle='#9fc4ae';x.font='600 28px sans-serif';
-    x.fillText('还没有牌被打出',W/2,H*.42);
-  }else{
-    const cols=4,cw=W*.21,x0=W*.09,rowH=46;
-    x.font='600 28px sans-serif';
-    list.forEach(([t,n],i)=>{
-      const col=i%cols,row=(i/cols)|0;
-      const lx=x0+cw*col,ly=H*.17+row*rowH;
-      x.textAlign='left';x.fillStyle='#fff';
-      x.fillText(tname(t),lx,ly);
-      x.textAlign='right';x.fillStyle=n>=3?'#ff8278':'#ffd75e';
-      x.fillText('×'+n,lx+cw*.85,ly);
-    });
-  }
-  x.textAlign='center';x.fillStyle='#9fc4ae';x.font='600 24px sans-serif';
-  x.fillText('共打出 '+list.reduce((a,e)=>a+e[1],0)+' 张',W/2,H*.80);
-  btn('返回',W/2-W*.16,H*.87,W*.32,H*.075,'#a05046');
+  const groups=[[0,9],[9,9],[18,9],[27,7]];
+  const labels=['万','条','筒','字'];
+  const pw=W*.44,ph=H*.37;
+  const pxs=[W*.045,W*.515],pys=[H*.13,H*.52];
+  groups.forEach(([s0,n],gi)=>{
+    const label=labels[gi];
+    const px=pxs[gi%2],py=pys[(gi/2)|0];
+    x.fillStyle='rgba(255,255,255,.05)';
+    x.beginPath();x.roundRect(px,py,pw,ph,10);x.fill();
+    x.strokeStyle='rgba(255,255,255,.15)';x.lineWidth=1;x.stroke();
+    x.fillStyle='#ffe082';x.font='600 24px sans-serif';x.textAlign='left';
+    x.fillText(label,px+16,py+34);
+    const cw=(pw-28)/n,cellY=py+54,cellH=ph-72;
+    for(let k=0;k<n;k++){
+      const t=s0+k,c=cnt[t]||0;
+      const cxx=px+14+cw*k;
+      x.strokeStyle='rgba(255,255,255,.12)';
+      x.strokeRect(cxx,cellY,cw,cellH);
+      x.textAlign='center';
+      x.fillStyle=c>0?'#fff':'rgba(255,255,255,.25)';
+      x.font='600 24px sans-serif';
+      x.fillText(label==='字'?tname(t):tname(t).slice(0,-1),cxx+cw/2,cellY+cellH*.40);
+      x.fillStyle=c>=3?'#ff8278':c>0?'#ffd75e':'rgba(255,255,255,.2)';
+      x.font='600 20px sans-serif';
+      x.fillText(c>0?'×'+c:'—',cxx+cw/2,cellY+cellH*.74);
+    }
+  });
+  x.textAlign='center';x.fillStyle='#9fc4ae';x.font='600 22px sans-serif';
+  x.fillText('共打出 '+rivers.reduce((a,r)=>a+r.length,0)+' 张',W/2,H*.935);
+  btn('返回',W*.855,H*.905,W*.105,H*.07,'#a05046');
 }
 function drawSettle(s){
   x.fillStyle='rgba(0,0,0,.82)';x.fillRect(0,0,W,H);
@@ -563,20 +571,19 @@ cv.addEventListener('pointerup',e=>{
   if(settingsOpen){
     const dw2=W*.17,pw=W*.12;
     if(recordsOpen){
-      if(inRect(p,W/2-W*.16,H*.87,W*.32,H*.075)){recordsOpen=false;draw();return;}
+      if(inRect(p,W*.855,H*.905,W*.105,H*.07)){recordsOpen=false;draw();return;}
       return;
     }
-    if(inRect(p,W/2-dw2*1.6,H*.265,dw2,H*.08)){difficulty=0;tip='难度已切换为简单';draw();return;}
-    if(inRect(p,W/2-dw2*1.6+dw2*1.08,H*.265,dw2,H*.08)){difficulty=1;tip='难度已切换为普通';draw();return;}
-    if(inRect(p,W/2-dw2*1.6+dw2*2.16,H*.265,dw2,H*.08)){difficulty=2;tip='难度已切换为困难';draw();return;}
-    if(inRect(p,W/2-W*.26,H*.44,pw,H*.075)){horsePts=Math.max(.5,horsePts-.5);saveScores();draw();return;}
-    if(inRect(p,W/2+W*.26-pw,H*.44,pw,H*.075)){horsePts=Math.min(8,horsePts+.5);saveScores();draw();return;}
-    if(inRect(p,W/2-W*.31,H*.505,W*.62,H*.07)){training=!training;tip=training?'训练模式已开启：可查看其他玩家手牌':'训练模式已关闭';draw();return;}
-    if(inRect(p,W/2-W*.31,H*.585,W*.62,H*.08)){settingsOpen=false;skipRound();draw();return;}
-    if(inRect(p,W/2-W*.31,H*.66,W*.62,H*.08)){recordsOpen=true;draw();return;}
-    if(inRect(p,W/2-W*.31,H*.735,W*.30,H*.08)){scores=[200,200,200,200];saveScores();tip='积分已重置为200';draw();return;}
-    if(inRect(p,W/2+W*.01,H*.735,W*.30,H*.08)){scores=[200,200,200,200];try{localStorage.removeItem('mj_scores');localStorage.removeItem('mj_horsepts');}catch(e){}saveScores();tip='积分已清空，恢复默认200分';draw();return;}
-    if(inRect(p,W/2-W*.16,H*.82,W*.32,H*.08)){settingsOpen=false;draw();return;}
+    if(inRect(p,W*.85,H*.035,W*.11,H*.07)){settingsOpen=false;draw();return;}
+    if(inRect(p,W/2-dw2*1.6,H*.29,dw2,H*.095)){difficulty=0;tip='难度已切换为简单';draw();return;}
+    if(inRect(p,W/2-dw2*1.6+dw2*1.08,H*.29,dw2,H*.095)){difficulty=1;tip='难度已切换为普通';draw();return;}
+    if(inRect(p,W/2-dw2*1.6+dw2*2.16,H*.29,dw2,H*.095)){difficulty=2;tip='难度已切换为困难';draw();return;}
+    if(inRect(p,W/2-W*.26,H*.46,pw,H*.085)){horsePts=Math.max(.5,horsePts-.5);saveScores();draw();return;}
+    if(inRect(p,W/2+W*.26-pw,H*.46,pw,H*.085)){horsePts=Math.min(8,horsePts+.5);saveScores();draw();return;}
+    if(inRect(p,W/2-W*.31,H*.585,W*.62,H*.075)){training=!training;tip=training?'训练模式已开启：可查看其他玩家手牌':'训练模式已关闭';draw();return;}
+    if(inRect(p,W/2-W*.31,H*.69,W*.62,H*.075)){settingsOpen=false;skipRound();draw();return;}
+    if(inRect(p,W/2-W*.31,H*.795,W*.62,H*.075)){recordsOpen=true;draw();return;}
+    if(inRect(p,W/2-W*.31,H*.90,W*.62,H*.075)){scores=[200,200,200,200];saveScores();tip='积分已重置为200';draw();return;}
     return;
   }
   if(inRect(p,GX,GY,GW,GH)){settingsOpen=true;draw();return;}

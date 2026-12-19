@@ -404,53 +404,50 @@ class MahjongView @JvmOverloads constructor(
         paint.color = Color.argb(225, 10, 14, 12)
         canvas.drawRect(0f, 0f, w, h, paint)
         val cx = w / 2
-        val bw = w * 0.62f; val bh = h * 0.085f
+        val bw = w * 0.62f
         textPaint.textSize = h * 0.055f
         textPaint.color = Color.WHITE
-        canvas.drawText("设 置", cx, h * 0.10f, textPaint)
+        canvas.drawText("设 置", cx, h * 0.105f, textPaint)
+        btnPaint.color = Color.rgb(160, 80, 70)
+        drawButton(canvas, "关闭", w * 0.85f, h * 0.035f, w * 0.11f, h * 0.07f)
+        buttons.add("关闭设置" to Rect((w * 0.85f).toInt(), (h * 0.035f).toInt(), (w * 0.96f).toInt(), (h * 0.105f).toInt()))
         textPaint.textSize = h * 0.034f
         textPaint.color = Color.rgb(200, 235, 210)
-        canvas.drawText(engine.players.joinToString("   ") { "${it.name} ${fmt(it.score)}" }, cx, h * 0.16f, textPaint)
+        canvas.drawText(engine.players.joinToString("   ") { "${it.name} ${fmt(it.score)}" }, cx, h * 0.195f, textPaint)
         textPaint.textSize = h * 0.030f
         textPaint.color = Color.rgb(255, 224, 130)
-        canvas.drawText("难度", cx, h * 0.235f, textPaint)
-        val dw = w * 0.19f
+        canvas.drawText("难度", cx, h * 0.27f, textPaint)
+        val dw = w * 0.17f
         val names = listOf("简单", "普通", "困难")
         for ((i, n) in names.withIndex()) {
-            val bx = cx - dw * 1.55f + i * dw * 1.05f
+            val bx = cx - dw * 1.6f + i * dw * 1.08f
             val on = difficulty == MahjongAI.Difficulty.values()[i]
             btnPaint.color = if (on) Color.rgb(120, 190, 130) else Color.rgb(80, 110, 95)
-            drawButton(canvas, n, bx, h * 0.255f, dw, h * 0.075f)
-            buttons.add("难度$n" to Rect(bx.toInt(), (h * 0.255f).toInt(), (bx + dw).toInt(), (h * 0.33f).toInt()))
+            drawButton(canvas, n, bx, h * 0.29f, dw, h * 0.095f)
+            buttons.add("难度$n" to Rect(bx.toInt(), (h * 0.29f).toInt(), (bx + dw).toInt(), (h * 0.385f).toInt()))
         }
         textPaint.color = Color.rgb(255, 224, 130)
-        canvas.drawText("每马积分（最低0.5）", cx, h * 0.415f, textPaint)
-        val pw = w * 0.14f
+        canvas.drawText("每马积分（最低0.5）", cx, h * 0.44f, textPaint)
+        val pw = w * 0.12f
         btnPaint.color = Color.rgb(80, 110, 95)
-        drawButton(canvas, "－", cx - w * 0.26f, h * 0.435f, pw, h * 0.075f)
-        buttons.add("马分减" to Rect((cx - w * 0.26f).toInt(), (h * 0.435f).toInt(), (cx - w * 0.26f + pw).toInt(), (h * 0.51f).toInt()))
+        drawButton(canvas, "－", cx - w * 0.26f, h * 0.46f, pw, h * 0.085f)
+        buttons.add("马分减" to Rect((cx - w * 0.26f).toInt(), (h * 0.46f).toInt(), (cx - w * 0.26f + pw).toInt(), (h * 0.545f).toInt()))
         btnPaint.color = Color.rgb(60, 85, 75)
-        drawButton(canvas, fmt(engine.horsePts), cx - pw / 2, h * 0.435f, pw, h * 0.075f)
-        drawButton(canvas, "＋", cx + w * 0.26f - pw, h * 0.435f, pw, h * 0.075f)
-        buttons.add("马分加" to Rect((cx + w * 0.26f - pw).toInt(), (h * 0.435f).toInt(), (cx + w * 0.26f).toInt(), (h * 0.51f).toInt()))
+        drawButton(canvas, fmt(engine.horsePts), cx - pw / 2, h * 0.46f, pw, h * 0.085f)
+        drawButton(canvas, "＋", cx + w * 0.26f - pw, h * 0.46f, pw, h * 0.085f)
+        buttons.add("马分加" to Rect((cx + w * 0.26f - pw).toInt(), (h * 0.46f).toInt(), (cx + w * 0.26f).toInt(), (h * 0.545f).toInt()))
         btnPaint.color = if (trainingMode) Color.rgb(120, 190, 130) else Color.rgb(80, 110, 95)
-        drawButton(canvas, "训练模式：" + if (trainingMode) "开" else "关", cx - bw / 2, h * 0.335f, bw, h * 0.07f)
-        buttons.add("训练模式" to Rect((cx - bw / 2).toInt(), (h * 0.335f).toInt(), (cx + bw / 2).toInt(), (h * 0.405f).toInt()))
+        drawButton(canvas, "训练模式：" + if (trainingMode) "开" else "关", cx - bw / 2, h * 0.585f, bw, h * 0.075f)
+        buttons.add("训练模式" to Rect((cx - bw / 2).toInt(), (h * 0.585f).toInt(), (cx + bw / 2).toInt(), (h * 0.66f).toInt()))
         btnPaint.color = Color.rgb(110, 150, 128)
-        drawButton(canvas, "跳过这一局", cx - bw / 2, h * 0.53f, bw, h * 0.085f)
-        buttons.add("跳过本局" to Rect((cx - bw / 2).toInt(), (h * 0.53f).toInt(), (cx + bw / 2).toInt(), (h * 0.615f).toInt()))
+        drawButton(canvas, "跳过这一局", cx - bw / 2, h * 0.69f, bw, h * 0.075f)
+        buttons.add("跳过本局" to Rect((cx - bw / 2).toInt(), (h * 0.69f).toInt(), (cx + bw / 2).toInt(), (h * 0.765f).toInt()))
         btnPaint.color = Color.rgb(120, 130, 170)
-        drawButton(canvas, "出牌记录", cx - bw / 2, h * 0.63f, bw, h * 0.085f)
-        buttons.add("出牌记录" to Rect((cx - bw / 2).toInt(), (h * 0.63f).toInt(), (cx + bw / 2).toInt(), (h * 0.715f).toInt()))
-        val hw = w * 0.30f
+        drawButton(canvas, "出牌记录", cx - bw / 2, h * 0.795f, bw, h * 0.075f)
+        buttons.add("出牌记录" to Rect((cx - bw / 2).toInt(), (h * 0.795f).toInt(), (cx + bw / 2).toInt(), (h * 0.87f).toInt()))
         btnPaint.color = Color.rgb(150, 158, 165)
-        drawButton(canvas, "重置积分", cx - hw * 1.05f, h * 0.73f, hw, h * 0.085f)
-        buttons.add("重置积分" to Rect((cx - hw * 1.05f).toInt(), (h * 0.73f).toInt(), (cx - hw * 0.05f).toInt(), (h * 0.815f).toInt()))
-        drawButton(canvas, "清空所有积分", cx + hw * 0.05f, h * 0.73f, hw, h * 0.085f)
-        buttons.add("清空积分" to Rect((cx + hw * 0.05f).toInt(), (h * 0.73f).toInt(), (cx + hw * 1.05f).toInt(), (h * 0.815f).toInt()))
-        btnPaint.color = Color.rgb(160, 80, 70)
-        drawButton(canvas, "关闭", cx - w * 0.16f, h * 0.855f, w * 0.32f, h * 0.075f)
-        buttons.add("关闭设置" to Rect((cx - w * 0.16f).toInt(), (h * 0.855f).toInt(), (cx + w * 0.16f).toInt(), (h * 0.93f).toInt()))
+        drawButton(canvas, "重置积分（恢复200）", cx - bw / 2, h * 0.90f, bw, h * 0.075f)
+        buttons.add("重置积分" to Rect((cx - bw / 2).toInt(), (h * 0.90f).toInt(), (cx + bw / 2).toInt(), (h * 0.975f).toInt()))
     }
     private fun drawRecords(canvas: Canvas, w: Float, h: Float) {
         paint.color = Color.argb(235, 8, 12, 10)
@@ -458,41 +455,63 @@ class MahjongView @JvmOverloads constructor(
         textPaint.textSize = h * 0.05f
         textPaint.color = Color.WHITE
         textPaint.textAlign = Paint.Align.CENTER
-        canvas.drawText("已出牌记录", w / 2, h * 0.09f, textPaint)
+        canvas.drawText("已出牌记录", w / 2, h * 0.08f, textPaint)
         val counts = IntArray(34)
         for (p in engine.players) for (t in p.discards) counts[t]++
-        val list = ArrayList<Pair<Int, Int>>()
-        for (t in 0 until 34) if (counts[t] > 0) list.add(t to counts[t])
-        list.sortWith(compareByDescending<Pair<Int, Int>> { it.second }.thenBy { it.first })
-        if (list.isEmpty()) {
-            textPaint.textSize = h * 0.036f
-            textPaint.color = Color.rgb(159, 196, 174)
-            canvas.drawText("还没有牌被打出", w / 2, h * 0.42f, textPaint)
-        } else {
-            val cols = 4
-            val cw = w * 0.21f
-            val rowH = h * 0.068f
-            textPaint.textSize = h * 0.036f
-            for ((i, e) in list.withIndex()) {
-                val t = e.first; val n = e.second
-                val lx = w * 0.09f + (i % cols) * cw
-                val ly = h * 0.17f + (i / cols) * rowH
-                textPaint.textAlign = Paint.Align.LEFT
-                textPaint.color = Color.WHITE
-                canvas.drawText(Tiles.name(t), lx, ly, textPaint)
-                textPaint.textAlign = Paint.Align.RIGHT
-                textPaint.color = if (n >= 3) Color.rgb(255, 130, 120) else Color.rgb(255, 215, 94)
-                canvas.drawText("×$n", lx + cw * 0.85f, ly, textPaint)
+        val groups = listOf(0 to 9, 9 to 9, 18 to 9, 27 to 7)
+        val labels = listOf("万", "条", "筒", "字")
+        val pw = w * 0.44f
+        val ph = h * 0.37f
+        val pxs = floatArrayOf(w * 0.045f, w * 0.515f)
+        val pys = floatArrayOf(h * 0.13f, h * 0.52f)
+        for ((gi, g) in groups.withIndex()) {
+            val (s0, n) = g
+            val label = labels[gi]
+            val px = pxs[gi % 2]
+            val py = pys[gi / 2]
+            paint.style = Paint.Style.FILL
+            paint.color = Color.argb(14, 255, 255, 255)
+            canvas.drawRoundRect(px, py, px + pw, py + ph, w * 0.012f, w * 0.012f, paint)
+            paint.style = Paint.Style.STROKE
+            paint.color = Color.argb(40, 255, 255, 255)
+            canvas.drawRoundRect(px, py, px + pw, py + ph, w * 0.012f, w * 0.012f, paint)
+            paint.style = Paint.Style.FILL
+            textPaint.textSize = h * 0.034f
+            textPaint.color = Color.rgb(255, 224, 130)
+            textPaint.textAlign = Paint.Align.LEFT
+            canvas.drawText(label, px + w * 0.016f, py + h * 0.05f, textPaint)
+            val cw = (pw - w * 0.028f) / n
+            val cellY = py + h * 0.08f
+            val cellH = ph - h * 0.106f
+            for (k in 0 until n) {
+                val t = s0 + k
+                val c = counts[t]
+                val cellX = px + w * 0.014f + cw * k
+                paint.style = Paint.Style.STROKE
+                paint.color = Color.argb(30, 255, 255, 255)
+                canvas.drawRect(cellX, cellY, cellX + cw, cellY + cellH, paint)
+                paint.style = Paint.Style.FILL
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.textSize = h * 0.034f
+                textPaint.color = if (c > 0) Color.WHITE else Color.argb(64, 255, 255, 255)
+                canvas.drawText(if (label == "字") Tiles.name(t) else Tiles.name(t).dropLast(1), cellX + cw / 2, cellY + cellH * 0.40f, textPaint)
+                textPaint.textSize = h * 0.028f
+                textPaint.color = when {
+                    c >= 3 -> Color.rgb(255, 130, 120)
+                    c > 0 -> Color.rgb(255, 215, 94)
+                    else -> Color.argb(56, 255, 255, 255)
+                }
+                canvas.drawText(if (c > 0) "×$c" else "—", cellX + cw / 2, cellY + cellH * 0.74f, textPaint)
             }
         }
         textPaint.textAlign = Paint.Align.CENTER
-        textPaint.textSize = h * 0.03f
+        textPaint.textSize = h * 0.032f
         textPaint.color = Color.rgb(159, 196, 174)
-        canvas.drawText("共打出 ${list.sumOf { it.second }} 张", w / 2, h * 0.80f, textPaint)
+        canvas.drawText("共打出 ${counts.sum()} 张", w / 2, h * 0.935f, textPaint)
         textPaint.textAlign = Paint.Align.LEFT
         btnPaint.color = Color.rgb(160, 80, 70)
-        drawButton(canvas, "返回", w / 2 - w * 0.16f, h * 0.855f, w * 0.32f, h * 0.075f)
-        buttons.add("关闭记录" to Rect((w / 2 - w * 0.16f).toInt(), (h * 0.855f).toInt(), (w / 2 + w * 0.16f).toInt(), (h * 0.93f).toInt()))
+        drawButton(canvas, "返回", w * 0.855f, h * 0.905f, w * 0.105f, h * 0.07f)
+        buttons.add("关闭记录" to Rect((w * 0.855f).toInt(), (h * 0.905f).toInt(), (w * 0.96f).toInt(), (h * 0.975f).toInt()))
     }
     private fun drawResult(canvas: Canvas, w: Float, h: Float) {
         paint.color = Color.argb(215, 0, 0, 0)
@@ -939,7 +958,6 @@ class MahjongView @JvmOverloads constructor(
                 startRound()
             }
             "重置积分" -> { engine.players.forEach { it.score = 200.0 }; message = "积分已重置为200"; invalidate() }
-            "清空积分" -> { engine.players.forEach { it.score = 200.0 }; message = "积分已清空，恢复默认200分"; invalidate() }
         }
     }
     private fun declareWin(pid: Int, selfDraw: Boolean, from: Int) {
