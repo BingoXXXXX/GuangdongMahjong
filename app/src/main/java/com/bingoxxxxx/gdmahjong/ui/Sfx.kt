@@ -1,0 +1,41 @@
+package com.bingoxxxxx.gdmahjong.ui
+import android.content.Context
+import android.content.res.AssetFileDescriptor
+import android.media.AudioAttributes
+import android.media.SoundPool
+object Sfx {
+    private var pool: SoundPool? = null
+    private val ids = HashMap<String, Int>()
+    private val files = mapOf(
+        "clack" to "clack.wav",
+        "btn" to "btn.wav",
+        "pong" to "pong.mp3",
+        "kong" to "kong.mp3",
+        "win" to "win.mp3",
+        "zimo" to "zimo.mp3",
+        "zhahu" to "zhahu.mp3",
+        "liuju" to "liuju.mp3"
+    )
+    fun init(ctx: Context) {
+        if (pool != null) return
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val p = SoundPool.Builder().setMaxStreams(5).setAudioAttributes(attrs).build()
+        pool = p
+        for ((name, file) in files) {
+            try {
+                val afd: AssetFileDescriptor = ctx.assets.openFd("sfx/$file")
+                ids[name] = p.load(afd, 1)
+                afd.close()
+            } catch (e: Exception) {
+            }
+        }
+    }
+    fun play(name: String, vol: Float = 1f) {
+        val p = pool ?: return
+        val id = ids[name] ?: return
+        p.play(id, vol, vol, 1, 0, 1f)
+    }
+}
