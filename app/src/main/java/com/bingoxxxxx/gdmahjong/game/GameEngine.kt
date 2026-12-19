@@ -52,7 +52,8 @@ class GameEngine(private val random: Random = Random.Default) {
         return res
     }
     fun selfWinOptions(pid: Int): WinResult? {
-        if (players[pid].hand.size != 14) return null
+        val m = players[pid].melds.size
+        if (players[pid].hand.size != 14 - 3 * m) return null
         val last = wall.isEmpty()
         return WinChecker.check(players[pid].hand, WinContext(
             selfDraw = true,
@@ -60,7 +61,7 @@ class GameEngine(private val random: Random = Random.Default) {
             afterKong = lastKongDraw && pendingDraw >= 0,
             lastTile = last,
             isDealer = players[pid].isDealer
-        ))
+        ), players[pid].melds.size)
     }
     fun discard(pid: Int, tile: Int): Map<Int, List<ClaimOption>> {
         val hand = players[pid].hand
@@ -85,13 +86,13 @@ class GameEngine(private val random: Random = Random.Default) {
         val hand = players[pid].hand
         val opts = ArrayList<ClaimOption>()
         val probe = ArrayList(hand).apply { add(tile) }
-        if (probe.size == 14) {
+        if (probe.size == 14 - 3 * players[pid].melds.size) {
             val win = WinChecker.check(probe, WinContext(
                 selfDraw = false,
                 concealed = players[pid].melds.all { it.isKong && it.fromPlayer == -1 },
                 lastTile = wall.isEmpty(),
                 isDealer = players[pid].isDealer
-            ))
+            ), players[pid].melds.size)
             if (win != null) opts.add(ClaimOption(ClaimOption.Type.WIN, tile))
         }
         if (hand.count { it == tile } >= 2 && tile != Tiles.JOKER) {

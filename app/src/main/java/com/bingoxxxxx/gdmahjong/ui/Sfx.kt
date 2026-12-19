@@ -2,9 +2,11 @@ package com.bingoxxxxx.gdmahjong.ui
 import android.content.Context
 import android.content.res.AssetFileDescriptor
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.SoundPool
 object Sfx {
     private var pool: SoundPool? = null
+    private var ctxRef: Context? = null
     private val ids = HashMap<String, Int>()
     private val files = mapOf(
         "clack" to "clack.wav",
@@ -24,6 +26,7 @@ object Sfx {
         else -> honors[tile - 27]
     }
     fun init(ctx: Context) {
+        ctxRef = ctx.applicationContext
         if (pool != null) return
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_GAME)
@@ -48,26 +51,28 @@ object Sfx {
             } catch (e: Exception) {
             }
         }
-        for (t in 0 until 34) {
-            try {
-                val afd: AssetFileDescriptor = ctx.assets.openFd("sfx/tiles/${tileFile(t)}.mp3")
-                ids["t$t"] = p.load(afd, 1)
-                afd.close()
-            } catch (e: Exception) {
-            }
-            try {
-                val afd: AssetFileDescriptor = ctx.assets.openFd("sfx/tiles_f/${tileFile(t)}.mp3")
-                ids["tf$t"] = p.load(afd, 1)
-                afd.close()
-            } catch (e: Exception) {
-            }
-        }
     }
     fun play(name: String, vol: Float = 1f) {
         val p = pool ?: return
         val id = ids[name] ?: return
         p.play(id, vol, vol, 1, 0, 1f)
     }
-    fun tileName(tile: Int, female: Boolean = false, vol: Float = 1f) = play(if (female) "tf$tile" else "t$tile", vol)
+    fun tileName(tile: Int, female: Boolean = false, vol: Float = 1f) {
+        val ctx = ctxRef ?: return
+        try {
+            val afd = ctx.assets.openFd("sfx/tiles${if (female) "_f" else ""}/${tileFile(tile)}.mp3")
+            val mp = MediaPlayer()
+            mp.setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build())
+            mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            afd.close()
+            mp.prepare()
+            mp.start()
+            mp.setOnCompletionListener { it.release() }
+        } catch (e: Exception) {
+        }
+    }
     fun voice(name: String, female: Boolean, vol: Float = 1f) = play(if (female) "${name}_f" else name, vol)
 }

@@ -51,6 +51,17 @@ class WinCheckerTest {
         assertEquals(4, hand.count { it == 31 })
     }
     @Test
+    fun `win with one exposed meld uses 11 tile hand`() {
+        val hand = w(0, 1, 2, 10, 11, 12, 20, 21, 22, 30, 31)
+        assertNotNull(WinChecker.check(hand, WinContext(selfDraw = true), melds = 1))
+        assertNull(WinChecker.check(hand, WinContext(selfDraw = true)))
+    }
+    @Test
+    fun `win with two exposed melds uses 8 tile hand`() {
+        val hand = w(0, 1, 2, 3, 4, 5, 10, 10)
+        assertNotNull(WinChecker.check(hand, WinContext(selfDraw = true), melds = 2))
+    }
+    @Test
     fun `game engine deals correct counts`() {
         val e = GameEngine()
         e.startRound(dealerId = 0)

@@ -37,7 +37,7 @@ class MahjongAI(val difficulty: Difficulty, private val random: Random = Random.
         for (t in hand.distinct()) {
             if (t == Tiles.JOKER) continue
             val remain = ArrayList(hand); remain.remove(t)
-            val score = tileUsefulness(t, remain) + (if (t >= 27) 1 else 0)
+            val score = tileUsefulness(t, remain) + if (t >= 27 && hand.count { it == t } < 2) -1 else 0
             if (score < bestScore) { bestScore = score; best = t }
         }
         return best
@@ -53,7 +53,8 @@ class MahjongAI(val difficulty: Difficulty, private val random: Random = Random.
             val flushBonus = if (suitBias != -1 && (Tiles.suitOf(t) == suitBias || Tiles.suitOf(t) == -1)) 3 else -3
             val safety = if (t in visible) 2 else 0          
             val usefulness = -tileUsefulness(t, remain)      
-            val key = commits * 4 + flushBonus + safety + usefulness
+            val loneHonor = if (t >= 27 && hand.count { it == t } < 2) -4 else 0
+            val key = commits * 4 + flushBonus + safety + usefulness + loneHonor
             if (key > bestKey) { bestKey = key; best = t }
         }
         return best
@@ -81,7 +82,7 @@ class MahjongAI(val difficulty: Difficulty, private val random: Random = Random.
         return min(sets + min(partial, 4 - sets) + jokers, 4) + jokers
     }
     private fun tileUsefulness(tile: Int, remain: List<Int>): Int {
-        if (tile >= 27) return 0
+        if (tile >= 27) return remain.count { it == tile } * 3
         var score = 0
         for (r in remain) {
             if (r == tile) score += 3

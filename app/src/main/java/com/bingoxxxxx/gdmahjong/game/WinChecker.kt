@@ -17,8 +17,10 @@ object WinChecker {
     const val FAN_ROBBING = "抢杠"          
     const val FAN_JOKER = "红中"            
     private data class Decomposition(val melds: List<Meld>, val pairTile: Int, val pairWilds: Int, val sevenPairs: Boolean)
-    fun check(tiles: List<Int>, ctx: WinContext = WinContext()): WinResult? {
-        if (tiles.size != 14) return null
+    fun check(tiles: List<Int>, ctx: WinContext = WinContext(), melds: Int = 0): WinResult? {
+        val need = 4 - melds
+        if (need < 0) return null
+        if (tiles.size != need * 3 + 2) return null
         val counts = IntArray(34)
         var jokers = 0
         for (t in tiles) {
@@ -26,8 +28,8 @@ object WinChecker {
         }
         if (jokers > 4) return null
         if (counts.any { it > 4 }) return null
-        val standard = checkStandard(counts, jokers)
-        val seven = checkSevenPairs(counts, jokers)
+        val standard = checkStandard(counts, jokers, need)
+        val seven = if (melds == 0) checkSevenPairs(counts, jokers) else null
         val dec = pickBetter(standard, seven) ?: return null
         return buildResult(dec, ctx, jokers)
     }
@@ -45,7 +47,7 @@ object WinChecker {
         if (b == null) return a
         return a
     }
-    private fun checkStandard(counts: IntArray, jokers: Int): Decomposition? {
+    private fun checkStandard(counts: IntArray, jokers: Int, need: Int): Decomposition? {
         for (pair in 0 until 34) {
             val useJRange = 0..min(2, jokers)
             for (useJ in useJRange) {
@@ -53,12 +55,12 @@ object WinChecker {
                 if (counts[pair] < needReal) continue
                 val c = counts.copyOf()
                 c[pair] -= needReal
-                val melds = decompose(c, jokers - useJ, 4) ?: continue
+                val melds = decompose(c, jokers - useJ, need) ?: continue
                 return Decomposition(melds, pair, useJ, false)
             }
         }
         if (jokers >= 2) {
-            val melds = decompose(counts.copyOf(), jokers - 2, 4)
+            val melds = decompose(counts.copyOf(), jokers - 2, need)
             if (melds != null) return Decomposition(melds, -1, 2, false)
         }
         return null
