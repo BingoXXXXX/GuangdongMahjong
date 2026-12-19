@@ -41,10 +41,17 @@ function sfx(n){
     AU[n].currentTime=0;AU[n].play().catch(()=>{});
   }catch(e){}
 }
-function tileVoice(t){
+function tileVoice(t,female){
   try{
-    const k='tv'+t;
-    if(!AU[k])AU[k]=new Audio('sfx/tiles/'+NAMES[t]+'.mp3');
+    const k='tv'+(female?'f':'m')+t;
+    if(!AU[k])AU[k]=new Audio('sfx/'+(female?'tiles_f/':'tiles/')+NAMES[t]+'.mp3');
+    AU[k].currentTime=0;AU[k].play().catch(()=>{});
+  }catch(e){}
+}
+function voice(n,female){
+  try{
+    const k='au'+(female?'f':'m')+n;
+    if(!AU[k])AU[k]=new Audio('sfx/'+n+(female?'_f':'')+'.mp3');
     AU[k].currentTime=0;AU[k].play().catch(()=>{});
   }catch(e){}
 }
@@ -59,6 +66,11 @@ try{
 }catch(e){}
 function saveScores(){try{localStorage.setItem('mj_scores',JSON.stringify(scores));localStorage.setItem('mj_horsepts',horsePts);}catch(e){}}
 function fmtP(v){const r=Math.round(v*10)/10;return r===Math.floor(r)?''+Math.floor(r):''+r;}
+function hasConcealedKong(){
+  const cnt={};
+  for(const v of hand){cnt[v]=(cnt[v]||0)+1;if(cnt[v]>=4)return v;}
+  return 0;
+}
 
 function tname(t){return t<9?(t+1)+'万':t<18?(t-8)+'条':t<27?(t-17)+'筒':['东','南','西','北','中','发','白'][t-27];}
 function jr(s){const v=Math.sin(s*127.1+311.7)*43758.5453;return v-Math.floor(v);}
@@ -129,13 +141,15 @@ const CLAIM=[W*.72,H*.20];
 const SELF=[W*.76,H*.40];
 const GX=W*.015,GY=H-H*.095,GW=W*.075,GH=H*.075;
 let settingsOpen=false;
+let recordsOpen=false;
 let difficulty=2;
+let dealerSeat=1;
 
 function inRect(p,px,py,w,h){return p.x>=px&&p.x<=px+w&&p.y>=py&&p.y<=py+h;}
 
 function draw(){
   x.fillStyle='#095c3a';x.fillRect(0,0,W,H);
-  x.textAlign='left';x.fillStyle='#eaf6ee';x.font='600 20px sans-serif';x.fillText('第 3 局   难度:'+['简单','普通','困难'][difficulty]+'   庄家:阿强   余牌:47',24,34);
+  x.textAlign='left';x.fillStyle='#eaf6ee';x.font='600 20px sans-serif';x.fillText('第 3 局   难度:'+['简单','普通','困难'][difficulty]+'   庄家:'+['本家','下家','对家','上家'][dealerSeat]+'   余牌:'+deck.length+'   我的积分:'+fmtP(scores[0]),24,34);
   x.textAlign='center';x.fillStyle='#ffe696';x.font='600 21px sans-serif';x.fillText(tip,W/2,66);
   if(aiTimer&&!anim&&!waitOpen){
     const left=Math.max(0,Math.min(1,(aiTimer.until-performance.now())/aiTimer.dur));
@@ -234,7 +248,7 @@ function draw(){
   }else if(fakeSettle){
     drawFake(fakeSettle);
   }else{
-    if(settingsOpen){drawSettings();return;}
+    if(settingsOpen){if(recordsOpen)drawRecords();else drawSettings();return;}
     btn('⚙',GX,GY,GW,GH,'#465a50');
     if(claim){
       btn('等等',WAIT[0],WAIT[1],BW,BH,'#eb6446');
@@ -242,6 +256,7 @@ function draw(){
         const left=Math.max(0,Math.min(1,(claim.deadline-performance.now())/3000));
         x.fillStyle='rgba(0,0,0,.4)';x.fillRect(WAIT[0],WAIT[1]-H*.028,BW,6);
         x.fillStyle='#ffd75e';x.fillRect(WAIT[0],WAIT[1]-H*.028,BW*left,6);
+        btn('跳过',WAIT[0],WAIT[1]+GAP*.92,BW,BH*.85,'#969ea5');
       }
       if(waitOpen){
         const ys=i=>CLAIM[1]+i*GAP;
@@ -252,7 +267,7 @@ function draw(){
       }
     }else if(myTurn&&!anim){
       btn('自摸',SELF[0],SELF[1],BW,BH,'#e65a50');
-      btn('暗杠',SELF[0],SELF[1]+GAP,BW,BH,'#78aae6');
+      if(hasConcealedKong())btn('暗杠',SELF[0],SELF[1]+GAP,BW,BH,'#78aae6');
     }
   }
 }
@@ -275,10 +290,29 @@ function drawSettings(){
   btn('－',W/2-W*.26,H*.44,pw,H*.075,'#506e5f');
   btn(fmtP(horsePts),W/2-pw/2,H*.44,pw,H*.075,'#3c554b');
   btn('＋',W/2+W*.26-pw,H*.44,pw,H*.075,'#506e5f');
-  btn('跳过这一局',W/2-W*.31,H*.555,W*.62,H*.085,'#6e9680');
-  btn('重置积分',W/2-W*.31,H*.665,W*.30,H*.085,'#969ea5');
-  btn('清空所有积分',W/2+W*.01,H*.665,W*.30,H*.085,'#969ea5');
-  btn('关闭',W/2-W*.16,H*.785,W*.32,H*.085,'#a05046');
+  btn('跳过这一局',W/2-W*.31,H*.53,W*.62,H*.08,'#6e9680');
+  btn('出牌记录',W/2-W*.31,H*.615,W*.62,H*.08,'#7882aa');
+  btn('重置积分',W/2-W*.31,H*.70,W*.30,H*.08,'#969ea5');
+  btn('清空所有积分',W/2+W*.01,H*.70,W*.30,H*.08,'#969ea5');
+  btn('关闭',W/2-W*.16,H*.80,W*.32,H*.08,'#a05046');
+}
+function drawRecords(){
+  x.fillStyle='rgba(8,12,10,.96)';x.fillRect(0,0,W,H);
+  x.textAlign='center';x.fillStyle='#fff';x.font='600 40px sans-serif';
+  x.fillText('已出牌记录',W/2,H*.09);
+  const cnt={};
+  rivers.forEach(rv=>rv.forEach(t=>cnt[t]=(cnt[t]||0)+1));
+  const cols=6,tw2=W*.085,th2=tw2*1.38,cw=W/cols,chh=H*.115;
+  x.textAlign='center';
+  for(let t=0;t<34;t++){
+    const col=t%cols,row=(t/cols)|0;
+    const px=cw*(col+.5)-tw2/2,py=H*.13+row*chh;
+    const n=cnt[t]||0;
+    tile(px,py,tw2,th2,t,n>0?1:.35);
+    x.fillStyle=n>0?'#fff':'#777';x.font='600 18px sans-serif';
+    x.fillText('×'+n,px+tw2/2,py+th2+22);
+  }
+  btn('返回',W/2-W*.16,H*.87,W*.32,H*.075,'#a05046');
 }
 function drawSettle(s){
   x.fillStyle='rgba(0,0,0,.82)';x.fillRect(0,0,W,H);
@@ -480,15 +514,20 @@ cv.addEventListener('pointerup',e=>{
   }
   if(settingsOpen){
     const dw2=W*.17,pw=W*.12;
+    if(recordsOpen){
+      if(inRect(p,W/2-W*.16,H*.87,W*.32,H*.075)){recordsOpen=false;draw();return;}
+      return;
+    }
     if(inRect(p,W/2-dw2*1.6,H*.265,dw2,H*.08)){difficulty=0;tip='难度已切换为简单';draw();return;}
     if(inRect(p,W/2-dw2*1.6+dw2*1.08,H*.265,dw2,H*.08)){difficulty=1;tip='难度已切换为普通';draw();return;}
     if(inRect(p,W/2-dw2*1.6+dw2*2.16,H*.265,dw2,H*.08)){difficulty=2;tip='难度已切换为困难';draw();return;}
     if(inRect(p,W/2-W*.26,H*.44,pw,H*.075)){horsePts=Math.max(.5,horsePts-.5);saveScores();draw();return;}
     if(inRect(p,W/2+W*.26-pw,H*.44,pw,H*.075)){horsePts=Math.min(8,horsePts+.5);saveScores();draw();return;}
-    if(inRect(p,W/2-W*.31,H*.555,W*.62,H*.085)){settingsOpen=false;skipRound();draw();return;}
-    if(inRect(p,W/2-W*.31,H*.665,W*.30,H*.085)){scores=[200,200,200,200];saveScores();tip='积分已重置为200';draw();return;}
-    if(inRect(p,W/2+W*.01,H*.665,W*.30,H*.085)){scores=[0,0,0,0];try{localStorage.removeItem('mj_scores');localStorage.removeItem('mj_horsepts');}catch(e){}saveScores();tip='所有积分已清空';draw();return;}
-    if(inRect(p,W/2-W*.16,H*.785,W*.32,H*.085)){settingsOpen=false;draw();return;}
+    if(inRect(p,W/2-W*.31,H*.53,W*.62,H*.08)){settingsOpen=false;skipRound();draw();return;}
+    if(inRect(p,W/2-W*.31,H*.615,W*.62,H*.08)){recordsOpen=true;draw();return;}
+    if(inRect(p,W/2-W*.31,H*.70,W*.30,H*.08)){scores=[200,200,200,200];saveScores();tip='积分已重置为200';draw();return;}
+    if(inRect(p,W/2+W*.01,H*.70,W*.30,H*.08)){scores=[0,0,0,0];try{localStorage.removeItem('mj_scores');localStorage.removeItem('mj_horsepts');}catch(e){}saveScores();tip='所有积分已清空';draw();return;}
+    if(inRect(p,W/2-W*.16,H*.80,W*.32,H*.08)){settingsOpen=false;draw();return;}
     return;
   }
   if(inRect(p,GX,GY,GW,GH)){settingsOpen=true;draw();return;}
@@ -501,7 +540,7 @@ cv.addEventListener('pointerup',e=>{
       let rm=0;hand=hand.filter(v=>{if(v===t&&rm<2){rm++;return false;}return true;});
       myMelds.push({t:t,kong:false});
       myTurn=true;isNew=false;
-      sfx('pong');
+      voice('pong',false);
       tip='碰！'+tname(t)+' 已副露 · 请出一张牌';draw();return;
     }
     if(inRect(p,CLAIM[0],ys(1),BW,BH)&&claim.canKong){
@@ -510,17 +549,18 @@ cv.addEventListener('pointerup',e=>{
       aiTok++;clearTimeout(aiTO);aiTimer=null;
       let rm=0;hand=hand.filter(v=>{if(v===t&&rm<3){rm++;return false;}return true;});
       myMelds.push({t:t,kong:true});
-      myTurn=true;isNew=false;
-      sfx('kong');
-      tip='杠！'+tname(t)+' 明杠副露 · 放杠者给你1分 · 请出牌';draw();return;
+      hand.push(nextTile());isNew=true;
+      myTurn=true;
+      voice('kong',false);
+      tip='杠！'+tname(t)+' 明杠副露 · 放杠者给你1分 · 补一张牌 · 请出牌';draw();return;
     }
     if(inRect(p,CLAIM[0],ys(2),BW,BH)){
       const t=claim.tile,from=claim.from;
       claim=null;waitOpen=false;
       aiTok++;clearTimeout(aiTO);aiTimer=null;
       const dec=winCheck(hand.concat([t]));
-      if(dec){demoSettle=makeSettle(dec,false,from);sfx('win');}
-      else{fakeSettle=genFake();sfx('zhahu');}
+      if(dec){demoSettle=makeSettle(dec,false,from);voice('win',false);}
+      else{fakeSettle=genFake();voice('zhahu',false);}
       draw();return;
     }
     if(inRect(p,CLAIM[0],ys(3),BW,BH)){
@@ -538,15 +578,28 @@ cv.addEventListener('pointerup',e=>{
     tip='已让其他玩家等你 · 请选择碰/杠/胡/跳过';
     draw();return;
   }
+  if(claim&&!waitOpen&&inRect(p,WAIT[0],WAIT[1]+GAP*.92,BW,BH*.85)){
+    const f=claim.from;
+    aiTok++;clearTimeout(aiTO);aiTimer=null;claim=null;waitOpen=false;
+    tip='已跳过 · 等下家行动';
+    afterAI(f);
+    draw();return;
+  }
   if(myTurn&&!anim){
     if(inRect(p,SELF[0],SELF[1],BW,BH)){
-      if(hand.length!==14){tip='摸牌后才能自摸';draw();return;}
       const dec=winCheck(hand);
-      if(dec){demoSettle=makeSettle(dec,true,-1);sfx('zimo');}
-      else{fakeSettle=genFake();sfx('zhahu');}
+      if(dec){demoSettle=makeSettle(dec,true,-1);voice('zimo',false);}
+      else{fakeSettle=genFake();voice('zhahu',false);}
       draw();return;
     }
-    if(inRect(p,SELF[0],SELF[1]+GAP,BW,BH)){tip='暗杠：四张相同牌背面朝下副露，三家各出1分';draw();return;}
+    if(inRect(p,SELF[0],SELF[1]+GAP,BW,BH)&&hasConcealedKong()){
+      const t=hasConcealedKong();
+      let rm=0;hand=hand.filter(v=>{if(v===t&&rm<4){rm++;return false;}return true;});
+      myMelds.push({t:t,kong:true});
+      hand.push(nextTile());isNew=true;
+      voice('kong',false);
+      tip='暗杠！'+tname(t)+' 副露 · 补一张牌 · 请出牌';draw();return;
+    }
   }
   let hit=-1;
   for(const r of handRects){
@@ -587,7 +640,7 @@ function doDiscard(i){
   const r=handRects.find(r=>r.i===idx);
   const sx=r?r.x:W/2-tw0/2, sy=r?r.y:H-th0-14;
   isNew=false;sel=-1;hideIdx=idx;
-  sfx('clack');
+  sfx('clack');tileVoice(t,false);
   const [ex,ey]=riverPos(0,rivers[0].length);
   startAnim(t,sx,sy,ex,ey,350,()=>{
     rivers[0].push(t);lastDiscard=t;
@@ -630,7 +683,7 @@ function aiTurnDemo(p){
   const startSeat=[null,[W-60,H*0.30],[W/2-18,74],[60,H*0.30]][p];
   const [ex,ey]=riverPos(p,rivers[p].length);
   startAnim(t,startSeat[0],startSeat[1],ex,ey,400,()=>{
-    sfx('clack');tileVoice(t);
+    sfx('clack');tileVoice(t,p===2);
     rivers[p].push(t);lastDiscard=t;
     const c=hand.filter(v=>v===t).length;
     claim={tile:t,canPong:c>=2,canKong:c>=3,from:p,deadline:performance.now()+3000};

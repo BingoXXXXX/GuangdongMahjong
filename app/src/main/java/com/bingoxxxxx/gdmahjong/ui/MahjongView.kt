@@ -50,6 +50,7 @@ class MahjongView @JvmOverloads constructor(
     private var aiThinkDur = 8000L
     private var aiPending: Runnable? = null
     private var settingsOpen = false
+    private var recordsOpen = false
     private data class ClaimCtx(val responses: Map<Int, List<ClaimOption>>, val order: List<Int>, var index: Int, val from: Int)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val felt = Paint()
@@ -108,7 +109,7 @@ class MahjongView @JvmOverloads constructor(
     private fun drawTable(canvas: Canvas, w: Float, h: Float) {
         smallText.textSize = h * 0.035f
         smallText.color = Color.WHITE
-        canvas.drawText("第 $roundNo 局   难度:${difficulty.name}   庄家:${engine.players[engine.dealer].name}   余牌:${engine.wall.size}", w * 0.02f, h * 0.045f, smallText)
+        canvas.drawText("第 $roundNo 局   难度:${difficulty.name}   庄家:${seatName(engine.dealer)}   余牌:${engine.wall.size}   积分:${fmt(engine.players[0].score)}", w * 0.02f, h * 0.045f, smallText)
         textPaint.textSize = h * 0.032f
         textPaint.color = Color.rgb(255, 230, 150)
         canvas.drawText(message, w / 2, h * 0.095f, textPaint)
@@ -294,7 +295,7 @@ class MahjongView @JvmOverloads constructor(
     }
     private fun drawActionButtons(canvas: Canvas, w: Float, h: Float) {
         if (screen != Screen.PLAYING) return
-        if (settingsOpen) { drawSettings(canvas, w, h); return }
+        if (settingsOpen) { if (recordsOpen) drawRecords(canvas, w, h) else drawSettings(canvas, w, h); return }
         val gx = w * 0.015f; val gy = h - h * 0.095f
         val gw = w * 0.075f; val gh = h * 0.075f
         btnPaint.color = Color.argb(200, 70, 90, 80)
@@ -312,6 +313,10 @@ class MahjongView @JvmOverloads constructor(
                 canvas.drawRect(waitX, waitY - h * 0.028f, waitX + bw, waitY - h * 0.02f, paint)
                 paint.color = Color.rgb(255, 215, 94)
                 canvas.drawRect(waitX, waitY - h * 0.028f, waitX + bw * left, waitY - h * 0.02f, paint)
+                val py = waitY + bh * 1.18f
+                btnPaint.color = Color.rgb(150, 158, 165)
+                drawButton(canvas, "跳过", waitX, py, bw, bh)
+                buttons.add("跳过" to Rect(waitX.toInt(), py.toInt(), (waitX + bw).toInt(), (py + bh).toInt()))
                 postInvalidateOnAnimation()
             }
         }
@@ -342,11 +347,9 @@ class MahjongView @JvmOverloads constructor(
         val myTurn = engine.current == 0
         if (myTurn) {
             val bx = w * 0.76f; val by = h * 0.40f
-            if (engine.players[0].hand.size == 14) {
-                btnPaint.color = Color.rgb(230, 90, 80)
-                drawButton(canvas, "自摸", bx, by, bw, bh)
-                buttons.add("自摸" to Rect(bx.toInt(), by.toInt(), (bx + bw).toInt(), (by + bh).toInt()))
-            }
+            btnPaint.color = Color.rgb(230, 90, 80)
+            drawButton(canvas, "自摸", bx, by, bw, bh)
+            buttons.add("自摸" to Rect(bx.toInt(), by.toInt(), (bx + bw).toInt(), (by + bh).toInt()))
             val kongs = engine.concealedKongOptions(0)
             if (kongs.isNotEmpty()) {
                 btnPaint.color = Color.rgb(120, 170, 230)
@@ -359,6 +362,7 @@ class MahjongView @JvmOverloads constructor(
         val r = Math.round(v * 10.0) / 10.0
         return if (r == Math.floor(r)) r.toLong().toString() else r.toString()
     }
+    private fun seatName(seat: Int): String = when (seat) { 0 -> "本家"; 1 -> "下家"; 2 -> "对家"; else -> "上家" }
     private fun drawSettings(canvas: Canvas, w: Float, h: Float) {
         paint.color = Color.argb(225, 10, 14, 12)
         canvas.drawRect(0f, 0f, w, h, paint)
@@ -393,17 +397,45 @@ class MahjongView @JvmOverloads constructor(
         drawButton(canvas, "＋", cx + w * 0.26f - pw, h * 0.435f, pw, h * 0.075f)
         buttons.add("马分加" to Rect((cx + w * 0.26f - pw).toInt(), (h * 0.435f).toInt(), (cx + w * 0.26f).toInt(), (h * 0.51f).toInt()))
         btnPaint.color = Color.rgb(110, 150, 128)
-        drawButton(canvas, "跳过这一局", cx - bw / 2, h * 0.55f, bw, h * 0.085f)
-        buttons.add("跳过本局" to Rect((cx - bw / 2).toInt(), (h * 0.55f).toInt(), (cx + bw / 2).toInt(), (h * 0.635f).toInt()))
+        drawButton(canvas, "跳过这一局", cx - bw / 2, h * 0.53f, bw, h * 0.085f)
+        buttons.add("跳过本局" to Rect((cx - bw / 2).toInt(), (h * 0.53f).toInt(), (cx + bw / 2).toInt(), (h * 0.615f).toInt()))
+        btnPaint.color = Color.rgb(120, 130, 170)
+        drawButton(canvas, "出牌记录", cx - bw / 2, h * 0.63f, bw, h * 0.085f)
+        buttons.add("出牌记录" to Rect((cx - bw / 2).toInt(), (h * 0.63f).toInt(), (cx + bw / 2).toInt(), (h * 0.715f).toInt()))
         val hw = w * 0.30f
         btnPaint.color = Color.rgb(150, 158, 165)
-        drawButton(canvas, "重置积分", cx - hw * 1.05f, h * 0.66f, hw, h * 0.085f)
-        buttons.add("重置积分" to Rect((cx - hw * 1.05f).toInt(), (h * 0.66f).toInt(), (cx - hw * 0.05f).toInt(), (h * 0.745f).toInt()))
-        drawButton(canvas, "清空所有积分", cx + hw * 0.05f, h * 0.66f, hw, h * 0.085f)
-        buttons.add("清空积分" to Rect((cx + hw * 0.05f).toInt(), (h * 0.66f).toInt(), (cx + hw * 1.05f).toInt(), (h * 0.745f).toInt()))
+        drawButton(canvas, "重置积分", cx - hw * 1.05f, h * 0.73f, hw, h * 0.085f)
+        buttons.add("重置积分" to Rect((cx - hw * 1.05f).toInt(), (h * 0.73f).toInt(), (cx - hw * 0.05f).toInt(), (h * 0.815f).toInt()))
+        drawButton(canvas, "清空所有积分", cx + hw * 0.05f, h * 0.73f, hw, h * 0.085f)
+        buttons.add("清空积分" to Rect((cx + hw * 0.05f).toInt(), (h * 0.73f).toInt(), (cx + hw * 1.05f).toInt(), (h * 0.815f).toInt()))
         btnPaint.color = Color.rgb(160, 80, 70)
-        drawButton(canvas, "关闭", cx - w * 0.16f, h * 0.78f, w * 0.32f, h * 0.085f)
-        buttons.add("关闭设置" to Rect((cx - w * 0.16f).toInt(), (h * 0.78f).toInt(), (cx + w * 0.16f).toInt(), (h * 0.865f).toInt()))
+        drawButton(canvas, "关闭", cx - w * 0.16f, h * 0.855f, w * 0.32f, h * 0.075f)
+        buttons.add("关闭设置" to Rect((cx - w * 0.16f).toInt(), (h * 0.855f).toInt(), (cx + w * 0.16f).toInt(), (h * 0.93f).toInt()))
+    }
+    private fun drawRecords(canvas: Canvas, w: Float, h: Float) {
+        paint.color = Color.argb(235, 8, 12, 10)
+        canvas.drawRect(0f, 0f, w, h, paint)
+        textPaint.textSize = h * 0.05f
+        textPaint.color = Color.WHITE
+        canvas.drawText("已出牌记录", w / 2, h * 0.09f, textPaint)
+        val counts = IntArray(34)
+        for (p in engine.players) for (t in p.discards) counts[t]++
+        val cols = 6
+        val tw = w * 0.095f; val th = tw * 1.38f
+        val cw = w / cols
+        val ch = h * 0.115f
+        for (t in 0 until 34) {
+            val col = t % cols; val row = t / cols
+            val cx0 = cw * (col + 0.5f) - tw / 2
+            val cy0 = h * 0.13f + row * ch
+            drawTile(canvas, cx0, cy0, tw, th, t, if (counts[t] > 0) 1f else 0.35f)
+            textPaint.textSize = h * 0.026f
+            textPaint.color = if (counts[t] > 0) Color.WHITE else Color.GRAY
+            canvas.drawText("×${counts[t]}", cx0 + tw / 2, cy0 + th + h * 0.028f, textPaint)
+        }
+        btnPaint.color = Color.rgb(160, 80, 70)
+        drawButton(canvas, "返回", w / 2 - w * 0.16f, h * 0.855f, w * 0.32f, h * 0.075f)
+        buttons.add("关闭记录" to Rect((w / 2 - w * 0.16f).toInt(), (h * 0.855f).toInt(), (w / 2 + w * 0.16f).toInt(), (h * 0.93f).toInt()))
     }
     private fun drawResult(canvas: Canvas, w: Float, h: Float) {
         paint.color = Color.argb(215, 0, 0, 0)
@@ -603,7 +635,7 @@ class MahjongView @JvmOverloads constructor(
     private fun onDiscard(pid: Int, tile: Int, fromIdx: Int = -1) {
         if (discardAnim != null) return   
         Sfx.play("clack")
-        if (pid != 0) Sfx.tileName(tile)
+        Sfx.tileName(tile, engine.players[pid].female)
         selectedIdx = -1
         newTileIdx = -1
         val w = width.toFloat(); val h = height.toFloat()
@@ -660,12 +692,12 @@ class MahjongView @JvmOverloads constructor(
             }
             val kong = opts.find { it.type == ClaimOption.Type.KONG }
             if (kong != null && ai.wantClaim(ClaimOption.Type.KONG, engine.lastTile, engine.players[pid].hand, engine.players[pid].melds)) {
-                Sfx.play("kong")
+                Sfx.voice("kong", engine.players[pid].female)
                 engine.applyKong(pid, engine.lastTile, from, false); enterDiscard(pid); return
             }
             val pong = opts.find { it.type == ClaimOption.Type.PONG }
             if (pong != null && ai.wantClaim(ClaimOption.Type.PONG, engine.lastTile, engine.players[pid].hand, engine.players[pid].melds)) {
-                Sfx.play("pong")
+                Sfx.voice("pong", engine.players[pid].female)
                 engine.applyPong(pid, engine.lastTile, from); enterDiscard(pid); return
             }
         }
@@ -687,7 +719,7 @@ class MahjongView @JvmOverloads constructor(
         enterDiscard(np, immediate = skipDelay)
     }
     private fun finishRound(winner: Int, result: WinResult, loser: Int) {
-        Sfx.play(if (result.context.selfDraw) "zimo" else "win")
+        Sfx.voice(if (result.context.selfDraw) "zimo" else "win", engine.players[winner].female)
         val detail = engine.settle(winner, result, loser)
         settleDetail = detail
         lastFans = result.fans
@@ -804,8 +836,10 @@ class MahjongView @JvmOverloads constructor(
             "碰" -> doClaim(ClaimOption.Type.PONG)
             "杠" -> doClaim(ClaimOption.Type.KONG)
             "胡" -> doClaim(ClaimOption.Type.WIN)
-            "设置" -> { settingsOpen = true; invalidate() }
-            "关闭设置" -> { settingsOpen = false; invalidate() }
+            "设置" -> { settingsOpen = true; recordsOpen = false; invalidate() }
+            "关闭设置" -> { settingsOpen = false; recordsOpen = false; invalidate() }
+            "出牌记录" -> { recordsOpen = true; invalidate() }
+            "关闭记录" -> { recordsOpen = false; invalidate() }
             "难度简单" -> { difficulty = MahjongAI.Difficulty.EASY; ai = MahjongAI(difficulty); message = "难度已切换为简单"; invalidate() }
             "难度普通" -> { difficulty = MahjongAI.Difficulty.NORMAL; ai = MahjongAI(difficulty); message = "难度已切换为普通"; invalidate() }
             "难度困难" -> { difficulty = MahjongAI.Difficulty.HARD; ai = MahjongAI(difficulty); message = "难度已切换为困难"; invalidate() }
@@ -813,6 +847,7 @@ class MahjongView @JvmOverloads constructor(
             "马分加" -> { engine.horsePts = ((engine.horsePts * 2 + 1) / 2.0).coerceIn(0.5, 8.0); invalidate() }
             "跳过本局" -> {
                 settingsOpen = false
+                recordsOpen = false
                 claimCtx = null; claimOpen = false
                 aiPending?.let { handler.removeCallbacks(it) }; aiPending = null
                 aiThinkPid = -1; aiThinkUntil = 0
@@ -835,7 +870,7 @@ class MahjongView @JvmOverloads constructor(
                 lastTile = engine.wall.isEmpty()))
         }
         if (result == null) {
-            Sfx.play("zhahu")
+            Sfx.voice("zhahu", engine.players[pid].female)
             val d = engine.falseWin(pid)
             settleDetail = d
             lastFans = emptyList()

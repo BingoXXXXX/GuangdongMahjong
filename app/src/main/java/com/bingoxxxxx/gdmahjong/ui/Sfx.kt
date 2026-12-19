@@ -39,10 +39,25 @@ object Sfx {
             } catch (e: Exception) {
             }
         }
+        for ((name, file) in files) {
+            if (file.endsWith(".wav")) continue
+            try {
+                val afd: AssetFileDescriptor = ctx.assets.openFd("sfx/${file.substringBefore(".mp3")}_f.mp3")
+                ids["${name}_f"] = p.load(afd, 1)
+                afd.close()
+            } catch (e: Exception) {
+            }
+        }
         for (t in 0 until 34) {
             try {
                 val afd: AssetFileDescriptor = ctx.assets.openFd("sfx/tiles/${tileFile(t)}.mp3")
                 ids["t$t"] = p.load(afd, 1)
+                afd.close()
+            } catch (e: Exception) {
+            }
+            try {
+                val afd: AssetFileDescriptor = ctx.assets.openFd("sfx/tiles_f/${tileFile(t)}.mp3")
+                ids["tf$t"] = p.load(afd, 1)
                 afd.close()
             } catch (e: Exception) {
             }
@@ -53,5 +68,6 @@ object Sfx {
         val id = ids[name] ?: return
         p.play(id, vol, vol, 1, 0, 1f)
     }
-    fun tileName(tile: Int, vol: Float = 1f) = play("t$tile", vol)
+    fun tileName(tile: Int, female: Boolean = false, vol: Float = 1f) = play(if (female) "tf$tile" else "t$tile", vol)
+    fun voice(name: String, female: Boolean, vol: Float = 1f) = play(if (female) "${name}_f" else name, vol)
 }

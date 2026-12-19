@@ -4,7 +4,7 @@ import kotlin.random.Random
 class GameEngine(private val random: Random = Random.Default) {
     enum class Phase { IDLE, DRAW, DISCARD, CLAIM, OVER }
     val players = List(4) { id ->
-        Player(id, when (id) { 0 -> "你"; 1 -> "阿强"; 2 -> "阿珍"; else -> "阿明" }, id == 0)
+        Player(id, when (id) { 0 -> "你"; 1 -> "阿强"; 2 -> "阿珍"; else -> "阿明" }, id == 0, female = id == 2)
     }
     var wall: MutableList<Int> = ArrayList()
     var dealer = 0

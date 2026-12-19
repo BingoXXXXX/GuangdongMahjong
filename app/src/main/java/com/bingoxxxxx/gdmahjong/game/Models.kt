@@ -53,6 +53,7 @@ data class Player(
     val id: Int,
     val name: String,
     val isHuman: Boolean,
+    val female: Boolean = false,
     val hand: MutableList<Int> = ArrayList(),
     val melds: MutableList<Meld> = ArrayList(),
     val discards: MutableList<Int> = ArrayList(),
