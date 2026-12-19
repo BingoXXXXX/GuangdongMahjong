@@ -564,23 +564,16 @@ function aiTurnDemo(p){
   startAnim(t,startSeat[0],startSeat[1],ex,ey,400,()=>{
     rivers[p].push(t);lastDiscard=t;
     const c=hand.filter(v=>v===t).length;
-    if(c>=2){
-      claim={tile:t,canPong:true,canKong:c>=3,from:p,deadline:performance.now()+3000};
-      waitOpen=false;
-      tip=AI_NAMES[p]+'打出 '+tname(t)+' —— 可碰/杠！3秒内点「等等」处理';
-      const next=(p+1)%4;
-      if(next!==0)aiStepAt(next,3000);
-      else{
-        const tok=++aiTok;
-        aiTO=setTimeout(()=>{if(tok!==aiTok)return;claim=null;waitOpen=false;aiTimer=null;playerDraws();},3000);
-      }
-      loopClaim();
-    }else{
-      tip=AI_NAMES[p]+'打出 '+tname(t);
-      draw();
-      afterAI(p);
-      return;
+    claim={tile:t,canPong:c>=2,canKong:c>=3,from:p,deadline:performance.now()+3000};
+    waitOpen=false;
+    tip=AI_NAMES[p]+'打出 '+tname(t)+(c>=2?' —— 可碰/杠！':'')+' 3秒内可点「等等」处理';
+    const next=(p+1)%4;
+    if(next!==0)aiStepAt(next,3000);
+    else{
+      const tok=++aiTok;
+      aiTO=setTimeout(()=>{if(tok!==aiTok)return;claim=null;waitOpen=false;aiTimer=null;playerDraws();},3000);
     }
+    loopClaim();
     draw();
   });
 }

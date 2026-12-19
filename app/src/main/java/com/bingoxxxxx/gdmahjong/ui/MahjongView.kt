@@ -573,8 +573,8 @@ class MahjongView @JvmOverloads constructor(
     private fun resolveResponses(responses: Map<Int, List<ClaimOption>>, order: List<Int>, start: Int, from: Int, skipDelay: Boolean = false) {
         for (i in start until order.size) {
             val pid = order[i]
-            val opts = responses[pid] ?: continue
-            if (opts.isEmpty()) continue
+            val opts = responses[pid] ?: emptyList()
+            if (pid != 0 && opts.isEmpty()) continue
             if (pid == 0) {
                 claimCtx = ClaimCtx(responses, order, i, from)
                 claimOpen = false
