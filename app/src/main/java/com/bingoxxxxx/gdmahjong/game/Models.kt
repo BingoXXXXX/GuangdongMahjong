@@ -32,7 +32,9 @@ data class SettleDetail(
     val baseFan: Int,                      
     val finalFan: Int,                     
     val capped: Boolean,                   
-    val delta: List<Pair<Int, Int>>,       
+    val horsePts: Double = 1.0,            
+    val finalScore: Double = 0.0,          
+    val delta: List<Pair<Int, Double>>,    
     val isFalseWin: Boolean = false        
 )
 data class WinResult(
@@ -54,7 +56,7 @@ data class Player(
     val hand: MutableList<Int> = ArrayList(),
     val melds: MutableList<Meld> = ArrayList(),
     val discards: MutableList<Int> = ArrayList(),
-    var score: Int = 0,
+    var score: Double = 0.0,
     var isDealer: Boolean = false
 )
 data class ClaimOption(

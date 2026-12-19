@@ -22,17 +22,6 @@
     <p>单人对电脑 · 安卓17 / 鸿蒙4.2 · 三档难度 — 直接试玩出牌与理牌交互</p>
   </div>
   <div class="frame"><canvas id="c" width="1200" height="675"></canvas></div>
-  <div class="note">
-    <b>交互演示（直接在牌桌上操作）：</b>
-    ① 点击手牌 → 牌上移待出 → <b>再点一次出牌</b>，或按住牌<b>上滑</b>直接出，出牌有<b>飞行动画</b>与牌声；
-    ② 按住牌<b>左右拖动</b>手动理牌（发牌不自动排序）；
-    ③ <b>刚摸的牌单独放在右边</b>，与手牌隔开；
-    ④ 人机<b>2~8 秒随机</b>思考，读秒条按方位显示（对家横条在牌下方，上/下家竖条贴牌侧），人机永不打出红中；
-    ⑤ <b>「等等」倒计时与电脑读秒并行</b>：别人出牌后 3 秒内点「等等」展开碰/杠/胡/跳过，超时电脑直接行动，不再串行等两轮；
-    ⑥ 碰/杠成功后<b>副露缩小放在左下角</b>（上家牌列右侧），手牌自动右移、空间不足时压缩，竖屏横屏自适应；
-    ⑦ <b>胡/自摸真实判定</b>（红中癞子任意代牌），成牌正常结算，不成牌型为<b>炸胡</b>按马赔分；
-    ⑧ 积分制：主流番型分值 + 翻马6张 + 杠算马 + 8番封顶 + 包牌/包杠，<b>粤语配音 + 牌声音效</b>。
-  </div>
 
 <script>
 const cv=document.getElementById('c'),x=cv.getContext('2d');
@@ -54,7 +43,24 @@ function sfx(n){
     AU[n].currentTime=0;AU[n].play().catch(()=>{});
   }catch(e){}
 }
+function tileVoice(t){
+  try{
+    const k='tv'+t;
+    if(!AU[k])AU[k]=new Audio('sfx/tiles/'+NAMES[t]+'.mp3');
+    AU[k].currentTime=0;AU[k].play().catch(()=>{});
+  }catch(e){}
+}
 document.addEventListener('pointerdown',()=>sfx('btn'),{once:true});
+
+let scores=[0,0,0,0];
+let horsePts=1;
+try{
+  const s=localStorage.getItem('mj_scores'),h=localStorage.getItem('mj_horsepts');
+  if(s)scores=JSON.parse(s);
+  if(h)horsePts=+h||1;
+}catch(e){}
+function saveScores(){try{localStorage.setItem('mj_scores',JSON.stringify(scores));localStorage.setItem('mj_horsepts',horsePts);}catch(e){}}
+function fmtP(v){const r=Math.round(v*10)/10;return r===Math.floor(r)?''+Math.floor(r):''+r;}
 
 function tname(t){return t<9?(t+1)+'万':t<18?(t-8)+'条':t<27?(t-17)+'筒':['东','南','西','北','中','发','白'][t-27];}
 function jr(s){const v=Math.sin(s*127.1+311.7)*43758.5453;return v-Math.floor(v);}
@@ -123,12 +129,15 @@ const BW=W*.085,BH=H*.11,GAP=H*.125;
 const WAIT=[W*.87,H*.42];
 const CLAIM=[W*.72,H*.20];
 const SELF=[W*.76,H*.40];
+const GX=W*.015,GY=H-H*.095,GW=W*.075,GH=H*.075;
+let settingsOpen=false;
+let difficulty=2;
 
 function inRect(p,px,py,w,h){return p.x>=px&&p.x<=px+w&&p.y>=py&&p.y<=py+h;}
 
 function draw(){
   x.fillStyle='#095c3a';x.fillRect(0,0,W,H);
-  x.textAlign='left';x.fillStyle='#eaf6ee';x.font='600 20px sans-serif';x.fillText('第 3 局   难度:HARD   庄家:阿强   余牌:47',24,34);
+  x.textAlign='left';x.fillStyle='#eaf6ee';x.font='600 20px sans-serif';x.fillText('第 3 局   难度:'+['简单','普通','困难'][difficulty]+'   庄家:阿强   余牌:47',24,34);
   x.textAlign='center';x.fillStyle='#ffe696';x.font='600 21px sans-serif';x.fillText(tip,W/2,66);
   if(aiTimer&&!anim&&!waitOpen){
     const left=Math.max(0,Math.min(1,(aiTimer.until-performance.now())/aiTimer.dur));
@@ -227,6 +236,8 @@ function draw(){
   }else if(fakeSettle){
     drawFake(fakeSettle);
   }else{
+    if(settingsOpen){drawSettings();return;}
+    btn('⚙',GX,GY,GW,GH,'#465a50');
     if(claim){
       btn('等等',WAIT[0],WAIT[1],BW,BH,'#eb6446');
       if(!waitOpen){
@@ -248,6 +259,29 @@ function draw(){
   }
 }
 
+function drawSettings(){
+  x.fillStyle='rgba(8,12,10,.93)';x.fillRect(0,0,W,H);
+  x.textAlign='center';x.fillStyle='#fff';x.font='600 42px sans-serif';
+  x.fillText('设 置',W/2,H*.11);
+  x.fillStyle='#c8ebd2';x.font='600 24px sans-serif';
+  x.fillText(AI_NAMES.map((n,i)=>n+' '+fmtP(scores[i])).join('      '),W/2,H*.185);
+  x.fillStyle='#ffe082';x.font='600 22px sans-serif';
+  x.fillText('难度',W/2,H*.25);
+  const dw2=W*.17;
+  ['简单','普通','困难'].forEach((n,i)=>{
+    btn(n,W/2-dw2*1.6+i*dw2*1.08,H*.265,dw2,H*.08,difficulty===i?'#78be82':'#506e5f');
+  });
+  x.fillStyle='#ffe082';
+  x.fillText('每马积分（最低0.5）',W/2,H*.425);
+  const pw=W*.12;
+  btn('－',W/2-W*.26,H*.44,pw,H*.075,'#506e5f');
+  btn(fmtP(horsePts),W/2-pw/2,H*.44,pw,H*.075,'#3c554b');
+  btn('＋',W/2+W*.26-pw,H*.44,pw,H*.075,'#506e5f');
+  btn('跳过这一局',W/2-W*.31,H*.555,W*.62,H*.085,'#6e9680');
+  btn('重置积分',W/2-W*.31,H*.665,W*.30,H*.085,'#969ea5');
+  btn('清空所有积分',W/2+W*.01,H*.665,W*.30,H*.085,'#969ea5');
+  btn('关闭',W/2-W*.16,H*.785,W*.32,H*.085,'#a05046');
+}
 function drawSettle(s){
   x.fillStyle='rgba(0,0,0,.82)';x.fillRect(0,0,W,H);
   x.fillStyle='#fff';x.font='600 42px sans-serif';x.textAlign='center';
@@ -266,7 +300,7 @@ function drawSettle(s){
   x.fillStyle='#ffd75e';x.font='600 22px sans-serif';x.textAlign='center';
   x.fillText('中'+s.hit+'马',W*.90,ty+th*.62);
   x.fillStyle='#fff';x.font='600 24px sans-serif';
-  x.fillText('总番：'+s.base+' + 翻马'+s.hit+' → '+s.final+'番'+(s.capped?'（8番封顶）':''),W/2,H*.68);
+  x.fillText('总分：'+s.base+'番 + 翻马'+s.hit+'×'+fmtP(horsePts)+' → '+fmtP(s.final)+'分'+(s.capped?'（8番封顶）':''),W/2,H*.68);
   x.fillStyle='#cfe8d6';x.font='600 20px sans-serif';
   x.fillText(s.delta.map(d=>d[0]+' '+(d[1]>=0?'+':'')+d[1]).join('    '),W/2,H*.74);
   btn('继续',W/2-W*.10,H*.80,W*.20,H*.12,'#e6b43c');
@@ -276,7 +310,7 @@ function drawFake(s){
   x.fillStyle='#ff8278';x.font='600 42px sans-serif';x.textAlign='center';
   x.fillText('炸胡！牌型不成立',W/2,H*.20);
   x.fillStyle='#ffe082';x.font='600 22px sans-serif';
-  x.fillText('按翻马赔付：每张马牌赔 1 分给对应风位玩家',W/2,H*.28);
+  x.fillText('按翻马赔付：每张马牌赔 '+fmtP(horsePts)+' 分给对应风位玩家',W/2,H*.28);
   x.fillStyle='#fff';x.font='600 20px sans-serif';x.textAlign='left';
   x.fillText('翻马（牌尾6张）：',W*.10,H*.41);
   const tw=52,th=tw*1.35,total=s.horses.length*tw*1.15;
@@ -379,17 +413,25 @@ function makeSettle(dec,selfDraw,loser){
   const horses=genHorses();
   const hit=horses.filter(h=>h[1]).length;
   const f=calcFans(dec,selfDraw);
-  const total=f.base+hit;
-  const final=Math.min(total,8),capped=total>8;
-  let delta;
-  if(selfDraw)delta=[['你',final*3],['阿强',-final],['阿珍',-final],['阿明',-final]];
-  else delta=AI_NAMES.map((n,i)=>i===0?[n,final*3]:[n,i===loser?-final*3:0]);
-  return{title:'你 '+(selfDraw?'自摸':'胡牌')+' · '+final+'番'+(capped?'(封顶)':''),fans:f.fans,base:f.base,final,capped,horses,hit,delta};
+  const horseCount=hit;
+  const capped=f.base+horseCount>8;
+  const cappedHorses=f.base>=8?0:Math.min(horseCount,8-f.base);
+  const final=f.base+cappedHorses*horsePts;
+  const points=final;
+  let delta=[0,0,0,0];
+  if(selfDraw){delta=[points*3,-points,-points,-points];}
+  else delta=delta.map((v,i)=>i===0?points*3:(i===loser?-points*3:0));
+  for(let i=0;i<4;i++)scores[i]+=delta[i];
+  saveScores();
+  return{title:'你 '+(selfDraw?'自摸':'胡牌')+' · '+f.base+'番+'+hit+'马 → '+fmtP(points)+'分'+(capped?'(封顶)':''),fans:f.fans,base:f.base,final,capped,horses,hit,delta};
 }
 function genFake(){
   const horses=genHorses().map(h=>h[0]);
-  const delta=[0,0,0,0];
-  horses.forEach(t=>{const w=t<27?[0,1,2,3,0,1,2,3,0][t%9]:((t<=30)?t-27:0);delta[w]++;});
+  const cnt=[0,0,0,0];
+  horses.forEach(t=>{const w=t<27?[0,1,2,3,0,1,2,3,0][t%9]:((t<=30)?t-27:0);cnt[w]++;});
+  const delta=cnt.map(v=>v*horsePts);
+  for(let i=0;i<4;i++)scores[i]+=i===0?-delta[i]:delta[i];
+  saveScores();
   return{horses,delta:delta.map((v,i)=>[AI_NAMES[i],i===0?-v:v])};
 }
 
@@ -438,6 +480,20 @@ cv.addEventListener('pointerup',e=>{
     if(inRect(p,bx,by,bw,bh)){demoSettle=null;fakeSettle=null;myMelds=[];resetDemo();draw();}
     return;
   }
+  if(settingsOpen){
+    const dw2=W*.17,pw=W*.12;
+    if(inRect(p,W/2-dw2*1.6,H*.265,dw2,H*.08)){difficulty=0;tip='难度已切换为简单';draw();return;}
+    if(inRect(p,W/2-dw2*1.6+dw2*1.08,H*.265,dw2,H*.08)){difficulty=1;tip='难度已切换为普通';draw();return;}
+    if(inRect(p,W/2-dw2*1.6+dw2*2.16,H*.265,dw2,H*.08)){difficulty=2;tip='难度已切换为困难';draw();return;}
+    if(inRect(p,W/2-W*.26,H*.44,pw,H*.075)){horsePts=Math.max(.5,horsePts-.5);saveScores();draw();return;}
+    if(inRect(p,W/2+W*.26-pw,H*.44,pw,H*.075)){horsePts=Math.min(8,horsePts+.5);saveScores();draw();return;}
+    if(inRect(p,W/2-W*.31,H*.555,W*.62,H*.085)){settingsOpen=false;skipRound();draw();return;}
+    if(inRect(p,W/2-W*.31,H*.665,W*.30,H*.085)){scores=[0,0,0,0];saveScores();tip='积分已重置';draw();return;}
+    if(inRect(p,W/2+W*.01,H*.665,W*.30,H*.085)){scores=[0,0,0,0];try{localStorage.removeItem('mj_scores');localStorage.removeItem('mj_horsepts');}catch(e){}saveScores();tip='所有积分已清空';draw();return;}
+    if(inRect(p,W/2-W*.16,H*.785,W*.32,H*.085)){settingsOpen=false;draw();return;}
+    return;
+  }
+  if(inRect(p,GX,GY,GW,GH)){settingsOpen=true;draw();return;}
   if(claim&&waitOpen){
     const ys=i=>CLAIM[1]+i*GAP;
     if(inRect(p,CLAIM[0],ys(0),BW,BH)&&claim.canPong){
@@ -512,6 +568,12 @@ function resetDemo(){
   claim=null;waitOpen=false;aiTimer=null;aiTok++;
   tip='新的一局：点击选牌 / 上滑出牌 / 拖动理牌';
 }
+function skipRound(){
+  aiTok++;clearTimeout(aiTO);aiTimer=null;
+  myMelds=[];
+  resetDemo();
+  tip='本局已跳过 · 新的一局开始';
+}
 function doDiscard(i){
   if(anim||claim||demoSettle||fakeSettle)return;
   const idx=(isNew&&i===hand.length-1)?hand.length-1:i;
@@ -562,6 +624,7 @@ function aiTurnDemo(p){
   const startSeat=[null,[W-60,H*0.30],[W/2-18,74],[60,H*0.30]][p];
   const [ex,ey]=riverPos(p,rivers[p].length);
   startAnim(t,startSeat[0],startSeat[1],ex,ey,400,()=>{
+    sfx('clack');tileVoice(t);
     rivers[p].push(t);lastDiscard=t;
     const c=hand.filter(v=>v===t).length;
     claim={tile:t,canPong:c>=2,canKong:c>=3,from:p,deadline:performance.now()+3000};

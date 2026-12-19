@@ -150,27 +150,31 @@ class GameEngine(private val random: Random = Random.Default) {
     }
     fun flipHorses(count: Int = 6): List<Int> =
         if (wall.size >= count) wall.subList(0, count).toList() else wall.toList()
+    var horsePts: Double = 1.0
     fun settle(winner: Int, result: WinResult, loser: Int = -1): SettleDetail {
         val winnerWind = (winner - dealer + 4) % 4
         val horses = flipHorses().map { t -> t to (windSeatOf(t) == winnerWind) }
         val horseHits = horses.count { it.second }
         val kongCount = players[winner].melds.count { it.isKong }
         val baseFan = result.totalFan
-        val capped = baseFan + horseHits + kongCount > 8
-        val finalFan = min(baseFan + horseHits + kongCount, 8)
-        val delta = IntArray(4)
+        val horseCount = horseHits + kongCount
+        val capped = baseFan + horseCount > 8
+        val cappedHorses = if (baseFan >= 8) 0 else min(horseCount, 8 - baseFan)
+        val finalFan = min(baseFan + horseCount, 8)
+        val points = baseFan + cappedHorses * horsePts
+        val delta = DoubleArray(4)
         val baoJia = if (result.context.selfDraw && result.context.afterKong && lastKongFrom >= 0) lastKongFrom else -1
         if (result.context.selfDraw) {
             if (baoJia >= 0) {
-                delta[baoJia] -= finalFan * 3
-                delta[winner] += finalFan * 3
+                delta[baoJia] -= points * 3
+                delta[winner] += points * 3
             } else {
-                for (p in players) if (p.id != winner) { delta[p.id] -= finalFan; delta[winner] += finalFan }
+                for (p in players) if (p.id != winner) { delta[p.id] -= points; delta[winner] += points }
             }
         } else {
             val l = if (loser >= 0) loser else (winner + 1) % 4
-            delta[l] -= finalFan * 3
-            delta[winner] += finalFan * 3
+            delta[l] -= points * 3
+            delta[winner] += points * 3
         }
         for (p in players) p.score += delta[p.id]
         phase = Phase.OVER
@@ -183,21 +187,25 @@ class GameEngine(private val random: Random = Random.Default) {
             baseFan = baseFan,
             finalFan = finalFan,
             capped = capped,
+            horsePts = horsePts,
+            finalScore = points,
             delta = players.map { it.id to delta[it.id] }
         )
     }
     fun nextDealer(): Int = (dealer + 1) % 4
     fun falseWin(pid: Int): SettleDetail {
         val horses = flipHorses()
-        val delta = IntArray(4)
-        for (t in horses) delta[windSeatOf(t)] += 1
+        val delta = DoubleArray(4)
+        for (t in horses) delta[windSeatOf(t)] += horsePts
         for (i in 0..3) if (i != pid && delta[i] > 0) { players[i].score += delta[i]; players[pid].score -= delta[i] }
+        val paid = delta.sum()
         phase = Phase.OVER
         return SettleDetail(
             winner = -1, loser = pid,
             horses = horses.map { it to true },
             hitCount = horses.size,
             kongCount = 0, baseFan = 0, finalFan = 0, capped = false,
+            horsePts = horsePts, finalScore = paid,
             delta = players.map { it.id to delta[it.id] },
             isFalseWin = true
         )

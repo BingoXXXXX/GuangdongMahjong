@@ -16,18 +16,33 @@ object Sfx {
         "zhahu" to "zhahu.mp3",
         "liuju" to "liuju.mp3"
     )
+    private val honors = arrayOf("Ton", "Nan", "Shaa", "Pei", "Chun", "Hatsu", "Haku")
+    fun tileFile(tile: Int): String = when {
+        tile < 9 -> "Man${tile + 1}"
+        tile < 18 -> "Sou${tile - 8}"
+        tile < 27 -> "Pin${tile - 17}"
+        else -> honors[tile - 27]
+    }
     fun init(ctx: Context) {
         if (pool != null) return
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_GAME)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
-        val p = SoundPool.Builder().setMaxStreams(5).setAudioAttributes(attrs).build()
+        val p = SoundPool.Builder().setMaxStreams(6).setAudioAttributes(attrs).build()
         pool = p
         for ((name, file) in files) {
             try {
                 val afd: AssetFileDescriptor = ctx.assets.openFd("sfx/$file")
                 ids[name] = p.load(afd, 1)
+                afd.close()
+            } catch (e: Exception) {
+            }
+        }
+        for (t in 0 until 34) {
+            try {
+                val afd: AssetFileDescriptor = ctx.assets.openFd("sfx/tiles/${tileFile(t)}.mp3")
+                ids["t$t"] = p.load(afd, 1)
                 afd.close()
             } catch (e: Exception) {
             }
@@ -38,4 +53,5 @@ object Sfx {
         val id = ids[name] ?: return
         p.play(id, vol, vol, 1, 0, 1f)
     }
+    fun tileName(tile: Int, vol: Float = 1f) = play("t$tile", vol)
 }
