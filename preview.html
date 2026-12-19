@@ -35,6 +35,7 @@ setTimeout(ready,2500);
 function ready(){if(drawn)return;if(++loaded>=total)draw();}
 
 const AU={};
+let quietUntil=0;
 function sfx(n){
   try{
     if(!AU[n])AU[n]=new Audio('sfx/'+n+((n==='clack'||n==='btn')?'.wav':'.mp3'));
@@ -43,8 +44,10 @@ function sfx(n){
 }
 function tileVoice(t,female){
   try{
-    const a=new Audio('sfx/'+(female?'tiles_f/':'tiles/')+NAMES[t]+'.mp3');
-    a.play().catch(()=>{});
+    const k='tv'+(female?'f':'m')+t;
+    if(!AU[k])AU[k]=new Audio('sfx/'+(female?'tiles_f/':'tiles/')+NAMES[t]+'.mp3');
+    const a=AU[k];a.currentTime=0;a.play().catch(()=>{});
+    quietUntil=performance.now()+1000;
   }catch(e){}
 }
 function voice(n,female){
@@ -52,16 +55,19 @@ function voice(n,female){
     const k='au'+(female?'f':'m')+n;
     if(!AU[k])AU[k]=new Audio('sfx/'+n+(female?'_f':'')+'.mp3');
     AU[k].currentTime=0;AU[k].play().catch(()=>{});
+    quietUntil=performance.now()+1000;
   }catch(e){}
 }
+function voiceDelay(){return Math.max(160,quietUntil-performance.now()+80);}
 document.addEventListener('pointerdown',()=>sfx('btn'),{once:true});
 
 let scores=[200,200,200,200];
 let horsePts=1;
 try{
   const s=localStorage.getItem('mj_scores'),h=localStorage.getItem('mj_horsepts');
-  if(s)scores=JSON.parse(s);
-  if(h)horsePts=+h||1;
+  const p=s?JSON.parse(s):null;
+  if(Array.isArray(p)&&p.length===4&&p.every(v=>typeof v==='number'&&isFinite(v)))scores=p;
+  if(h)horsePts=Math.max(.5,Math.min(8,+h||1));
 }catch(e){}
 function saveScores(){try{localStorage.setItem('mj_scores',JSON.stringify(scores));localStorage.setItem('mj_horsepts',horsePts);}catch(e){}}
 function fmtP(v){const r=Math.round(v*10)/10;return r===Math.floor(r)?''+Math.floor(r):''+r;}
@@ -87,22 +93,18 @@ let handRects=[];
 let pileIdx=0;
 let deck=[];
 function nextTile(){
-  if(!deck.length){
-    deck=[...Array(34).keys()];
-    for(let i=deck.length-1;i>0;i--){
-      const j=(jr(i*31+pileIdx*7)*(i+1))|0;
-      [deck[i],deck[j]]=[deck[j],deck[i]];
-    }
-  }
+  if(!deck.length)return -1;
   return deck.pop();
 }
 let claim=null;
 let waitOpen=false;
+let barGhost=null;
 let anim=null,animDone=null;
 let aiTimer=null;
 let myMelds=[];
 let demoSettle=null;
 let fakeSettle=null;
+let wallOut=false;
 let aiHands=[[],[],[]];
 let training=false;
 
@@ -152,9 +154,12 @@ function draw(){
   x.fillStyle='#095c3a';x.fillRect(0,0,W,H);
   x.textAlign='left';x.fillStyle='#eaf6ee';x.font='600 20px sans-serif';x.fillText('第 3 局   难度:'+['简单','普通','困难'][difficulty]+'   庄家:'+['本家','下家','对家','上家'][dealerSeat]+'   余牌:'+deck.length+'   我的积分:'+fmtP(scores[0]),24,34);
   x.textAlign='center';x.fillStyle='#ffe696';x.font='600 21px sans-serif';x.fillText(tip,W/2,66);
-  if(aiTimer&&!anim&&!waitOpen){
-    const left=Math.max(0,Math.min(1,(aiTimer.until-performance.now())/aiTimer.dur));
-    const sp=aiTimer.pid;
+  let bar=null;
+  if(aiTimer&&!waitOpen)bar={pid:aiTimer.pid,until:aiTimer.until,dur:aiTimer.dur};
+  else if(barGhost&&!waitOpen&&performance.now()<barGhost.until)bar=barGhost;
+  if(bar&&(!anim||bar===barGhost)){
+    const left=Math.max(0,Math.min(1,(bar.until-performance.now())/bar.dur));
+    const sp=bar.pid;
     x.fillStyle='rgba(0,0,0,.5)';
     if(sp===2){
       const bx=W*0.40,by=74+48.6+12,bw=W*0.20,bh=10;
@@ -172,12 +177,24 @@ function draw(){
   const sx0=W/2-(12*sgap+sw)/2;
   if(training){
     aiHands[1].forEach((t,i)=>tile(sx0+i*sgap,74,sw,sh,t));
-    aiHands[2].forEach((t,i)=>tile(14,135+i*sh*.66,sw,sh,t));
-    aiHands[0].forEach((t,i)=>tile(W-14-sw,135+i*sh*.66,sw,sh,t));
+    aiHands[2].forEach((t,i)=>{
+      const px=14+sh/2,py=135+i*sh*.66+sh/2;
+      x.save();x.translate(px,py);x.rotate(Math.PI/2);tile(-sw/2,-sh/2,sw,sh,t);x.restore();
+    });
+    aiHands[0].forEach((t,i)=>{
+      const px=W-14-sh/2,py=135+i*sh*.66+sh/2;
+      x.save();x.translate(px,py);x.rotate(-Math.PI/2);tile(-sw/2,-sh/2,sw,sh,t);x.restore();
+    });
   }else{
     aiHands[1].forEach((t,i)=>back(sx0+i*sgap,74,sw,sh));
-    aiHands[2].forEach((t,i)=>back(14,135+i*sh*.66,sw,sh));
-    aiHands[0].forEach((t,i)=>back(W-14-sw,135+i*sh*.66,sw,sh));
+    aiHands[2].forEach((t,i)=>{
+      const px=14+sh/2,py=135+i*sh*.66+sh/2;
+      x.save();x.translate(px,py);x.rotate(Math.PI/2);back(-sw/2,-sh/2,sw,sh);x.restore();
+    });
+    aiHands[0].forEach((t,i)=>{
+      const px=W-14-sh/2,py=135+i*sh*.66+sh/2;
+      x.save();x.translate(px,py);x.rotate(-Math.PI/2);back(-sw/2,-sh/2,sw,sh);x.restore();
+    });
   }
   lastRect=null;
   rivers.forEach((rv,p)=>rv.forEach((t,i)=>{
@@ -254,6 +271,8 @@ function draw(){
     drawSettle(demoSettle);
   }else if(fakeSettle){
     drawFake(fakeSettle);
+  }else if(wallOut){
+    drawWallOut();
   }else{
     if(settingsOpen){if(recordsOpen)drawRecords();else drawSettings();return;}
     btn('⚙',GX,GY,GW,GH,'#465a50');
@@ -355,6 +374,14 @@ function drawSettle(s){
   x.fillText('总分：'+s.base+'番 + 翻马'+s.hit+'×'+fmtP(horsePts)+' → '+fmtP(s.final)+'分'+(s.capped?'（8番封顶）':''),W/2,H*.68);
   x.fillStyle='#cfe8d6';x.font='600 20px sans-serif';
   x.fillText(s.delta.map(d=>d[0]+' '+(d[1]>=0?'+':'')+d[1]).join('    '),W/2,H*.74);
+  btn('继续',W/2-W*.10,H*.80,W*.20,H*.12,'#e6b43c');
+}
+function drawWallOut(){
+  x.fillStyle='rgba(0,0,0,.82)';x.fillRect(0,0,W,H);
+  x.fillStyle='#fff';x.font='600 42px sans-serif';x.textAlign='center';
+  x.fillText('流局 · 牌墙已空',W/2,H*.30);
+  x.fillStyle='#cfe8d6';x.font='600 24px sans-serif';
+  x.fillText('本局平局 · 积分不变',W/2,H*.42);
   btn('继续',W/2-W*.10,H*.80,W*.20,H*.12,'#e6b43c');
 }
 function drawFake(s){
@@ -496,7 +523,6 @@ function startAnim(t,sx,sy,ex,ey,dur,done){
 }
 function loopAnim(){
   if(!anim)return;
-  draw();
   if(performance.now()-anim.start>=anim.dur){
     const f=animDone;anim=null;animDone=null;hideIdx=-1;
     if(f)f();
@@ -507,18 +533,18 @@ function toC(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W
 let down=null;
 cv.addEventListener('pointerdown',e=>{
   const p=toC(e);down={...p,i:-1};slid=false;
-  if(demoSettle||fakeSettle||anim)return;
+  if(demoSettle||fakeSettle||wallOut||anim)return;
   for(const r of handRects){
     if(p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y-40&&p.y<=r.y+r.h){down.i=r.i;break;}
   }
 });
 cv.addEventListener('pointermove',e=>{
-  if(!down||down.i<0||slid||demoSettle||fakeSettle||anim)return;
+  if(!down||down.i<0||slid||demoSettle||fakeSettle||wallOut)return;
   const p=toC(e);
   const dy=p.y-down.y,dx=p.x-down.x;
+  if(dragging){dragX=p.x;return;}
   if(!dragging&&dy<-34&&Math.abs(dx)<50){slid=true;doDiscard(down.i);down=null;return;}
   if(Math.abs(dx)>34&&Math.abs(dx)>Math.abs(dy)){dragging=true;dragI=down.i;isNew=false;}
-  if(dragging){dragX=p.x;draw();}
 });
 cv.addEventListener('pointerup',e=>{
   if(!down)return;
@@ -531,9 +557,9 @@ cv.addEventListener('pointerup',e=>{
     dragging=false;dragI=-1;dragInsert=-1;sel=-1;
     tip='理牌完成 · 点击选牌或上滑出牌';sfx('clack');draw();return;
   }
-  if(demoSettle||fakeSettle){
+  if(demoSettle||fakeSettle||wallOut){
     const bx=W/2-W*.10,by=H*.80,bw=W*.20,bh=H*.12;
-    if(inRect(p,bx,by,bw,bh)){demoSettle=null;fakeSettle=null;myMelds=[];resetDemo();draw();}
+    if(inRect(p,bx,by,bw,bh)){demoSettle=null;fakeSettle=null;wallOut=false;myMelds=[];resetDemo();draw();}
     return;
   }
   if(settingsOpen){
@@ -551,7 +577,7 @@ cv.addEventListener('pointerup',e=>{
     if(inRect(p,W/2-W*.31,H*.585,W*.62,H*.08)){settingsOpen=false;skipRound();draw();return;}
     if(inRect(p,W/2-W*.31,H*.66,W*.62,H*.08)){recordsOpen=true;draw();return;}
     if(inRect(p,W/2-W*.31,H*.735,W*.30,H*.08)){scores=[200,200,200,200];saveScores();tip='积分已重置为200';draw();return;}
-    if(inRect(p,W/2+W*.01,H*.735,W*.30,H*.08)){scores=[0,0,0,0];try{localStorage.removeItem('mj_scores');localStorage.removeItem('mj_horsepts');}catch(e){}saveScores();tip='所有积分已清空';draw();return;}
+    if(inRect(p,W/2+W*.01,H*.735,W*.30,H*.08)){scores=[200,200,200,200];try{localStorage.removeItem('mj_scores');localStorage.removeItem('mj_horsepts');}catch(e){}saveScores();tip='积分已清空，恢复默认200分';draw();return;}
     if(inRect(p,W/2-W*.16,H*.82,W*.32,H*.08)){settingsOpen=false;draw();return;}
     return;
   }
@@ -564,17 +590,21 @@ cv.addEventListener('pointerup',e=>{
       aiTok++;clearTimeout(aiTO);aiTimer=null;
       let rm=0;hand=hand.filter(v=>{if(v===t&&rm<2){rm++;return false;}return true;});
       myMelds.push({t:t,kong:false});
+      rivers[from].pop();
       myTurn=true;isNew=false;
       voice('pong',false);
       tip='碰！'+tname(t)+' 已副露 · 请出一张牌';draw();return;
     }
     if(inRect(p,CLAIM[0],ys(1),BW,BH)&&claim.canKong){
-      const t=claim.tile;
+      const t=claim.tile,from=claim.from;
+      const nt=nextTile();
+      if(nt<0){wallOut=true;sfx('liuju');claim=null;waitOpen=false;aiTok++;clearTimeout(aiTO);aiTimer=null;draw();return;}
       claim=null;waitOpen=false;sel=-1;
       aiTok++;clearTimeout(aiTO);aiTimer=null;
       let rm=0;hand=hand.filter(v=>{if(v===t&&rm<3){rm++;return false;}return true;});
       myMelds.push({t:t,kong:true});
-      hand.push(nextTile());isNew=true;
+      rivers[from].pop();
+      hand.push(nt);isNew=true;
       myTurn=true;
       voice('kong',false);
       tip='杠！'+tname(t)+' 明杠副露 · 放杠者给你1分 · 补一张牌 · 请出牌';draw();return;
@@ -604,13 +634,12 @@ cv.addEventListener('pointerup',e=>{
     draw();return;
   }
   if(claim&&!waitOpen&&inRect(p,WAIT[0],WAIT[1]+GAP*.92,BW,BH*.85)){
-    const f=claim.from;
-    aiTok++;clearTimeout(aiTO);aiTimer=null;claim=null;waitOpen=false;
+    claim=null;waitOpen=false;
     tip='已跳过 · 等下家行动';
-    afterAI(f);
     draw();return;
   }
   if(!claim&&aiTimer&&!waitOpen&&inRect(p,WAIT[0],WAIT[1],BW,BH)){
+    barGhost={pid:aiTimer.pid,until:aiTimer.until,dur:aiTimer.dur};
     aiTok++;clearTimeout(aiTO);
     const pid=aiTimer.pid;aiTimer=null;
     aiTurnDemo(pid);
@@ -625,9 +654,11 @@ cv.addEventListener('pointerup',e=>{
     }
     if(inRect(p,SELF[0],SELF[1]+GAP,BW,BH)&&hasConcealedKong()){
       const t=hasConcealedKong();
+      const nt=nextTile();
+      if(nt<0){wallOut=true;sfx('liuju');draw();return;}
       let rm=0;hand=hand.filter(v=>{if(v===t&&rm<4){rm++;return false;}return true;});
       myMelds.push({t:t,kong:true});
-      hand.push(nextTile());isNew=true;
+      hand.push(nt);isNew=true;
       voice('kong',false);
       tip='暗杠！'+tname(t)+' 副露 · 补一张牌 · 请出牌';draw();return;
     }
@@ -647,14 +678,14 @@ function dealRound(){
   for(let i=deck.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;[deck[i],deck[j]]=[deck[j],deck[i]];}
   hand=deck.splice(0,13);
   rivers=[[],[],[],[]];
-  const counts=[3,4+((Math.random()*3)|0),4+((Math.random()*3)|0),4+((Math.random()*3)|0)];
-  for(let p=0;p<4;p++)for(let k=0;k<counts[p];k++)rivers[p].push(deck.pop());
   aiHands=[0,1,2].map(()=>deck.splice(0,13));
-  isNew=false;myTurn=true;sel=-1;
+  deck.length-=6;
+  hand.push(deck.pop());
+  isNew=true;myTurn=true;sel=-1;
   lastDiscard=-1;lastRect=null;
   claim=null;waitOpen=false;aiTimer=null;aiTok++;
   myMelds=[];
-  demoSettle=null;fakeSettle=null;
+  demoSettle=null;fakeSettle=null;wallOut=false;
 }
 function resetDemo(){
   dealRound();
@@ -667,13 +698,13 @@ function skipRound(){
   tip='本局已跳过 · 新的一局开始';
 }
 function doDiscard(i){
-  if(anim||claim||demoSettle||fakeSettle)return;
+  if(anim||claim||demoSettle||fakeSettle||wallOut)return;
   const idx=(isNew&&i===hand.length-1)?hand.length-1:i;
   const t=hand[idx];
   const r=handRects.find(r=>r.i===idx);
   const sx=r?r.x:W/2-tw0/2, sy=r?r.y:H-th0-14;
   isNew=false;sel=-1;hideIdx=idx;
-  sfx('clack');setTimeout(()=>tileVoice(t,false),160);
+  sfx('clack');setTimeout(()=>tileVoice(t,false),voiceDelay());
   const [ex,ey]=riverPos(0,rivers[0].length);
   startAnim(t,sx,sy,ex,ey,350,()=>{
     rivers[0].push(t);lastDiscard=t;
@@ -687,14 +718,9 @@ function doDiscard(i){
 }
 const tw0=Math.min(W/17.5,H/7.2)*0.8,th0=tw0*1.38;
 let aiTok=0,aiTO=null;
-function loopThink(){
-  if(!aiTimer)return;
-  draw();
-  if(performance.now()>=aiTimer.until)return;
-  requestAnimationFrame(loopThink);
-}
 function aiStepAt(p,delay){
   const tok=++aiTok;
+  barGhost=null;
   aiTimer={pid:p,until:performance.now()+delay,dur:delay};
   aiTO=setTimeout(()=>{
     if(tok!==aiTok)return;
@@ -702,7 +728,6 @@ function aiStepAt(p,delay){
     if(claim){claim=null;waitOpen=false;}
     aiTurnDemo(p);
   },delay);
-  loopThink();
 }
 function aiStep(p){aiStepAt(p,2000+Math.random()*6000);}
 function aiPick(p){
@@ -717,16 +742,18 @@ function aiPick(p){
 }
 function aiTurnDemo(p){
   aiTimer=null;
-  if(demoSettle||fakeSettle)return;
+  if(demoSettle||fakeSettle||wallOut)return;
   const t=aiPick(p);
   const hi=aiHands[p-1].indexOf(t);
   if(hi>=0)aiHands[p-1].splice(hi,1);
   const startSeat=[null,[W-60,H*0.30],[W/2-18,74],[60,H*0.30]][p];
   const [ex,ey]=riverPos(p,rivers[p].length);
   startAnim(t,startSeat[0],startSeat[1],ex,ey,400,()=>{
-    sfx('clack');setTimeout(()=>tileVoice(t,p===2),160);
+    sfx('clack');setTimeout(()=>tileVoice(t,p===2),voiceDelay());
     rivers[p].push(t);lastDiscard=t;
-    aiHands[p-1].push(nextTile());
+    const nt=nextTile();
+    if(nt<0){wallOut=true;sfx('liuju');claim=null;waitOpen=false;aiTimer=null;draw();return;}
+    aiHands[p-1].push(nt);
     const c=hand.filter(v=>v===t).length;
     claim={tile:t,canPong:c>=2,canKong:c>=3,from:p,deadline:performance.now()+3000};
     waitOpen=false;
@@ -748,19 +775,22 @@ function afterAI(p){
 }
 function loopClaim(){
   if(!claim||waitOpen)return;
-  draw();
-  if(performance.now()>=claim.deadline){claim=null;waitOpen=false;aiTimer=null;draw();return;}
+  if(performance.now()>=claim.deadline){claim=null;waitOpen=false;aiTimer=null;return;}
   requestAnimationFrame(loopClaim);
 }
 function playerDraws(){
-  if(demoSettle||fakeSettle)return;
-  hand.push(nextTile());
+  if(demoSettle||fakeSettle||wallOut)return;
+  const t=nextTile();
+  if(t<0){wallOut=true;sfx('liuju');draw();return;}
+  hand.push(t);
   isNew=true;myTurn=true;sel=-1;
   tip='轮到你摸牌：新牌放在右边 · 点击选牌 / 上滑出牌 / 拖动理牌';
   draw();
 }
+function frame(){draw();requestAnimationFrame(frame);}
 dealRound();
 ready();
+frame();
 </script>
 </body>
 </html>

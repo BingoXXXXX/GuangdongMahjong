@@ -4,10 +4,13 @@ import android.content.res.AssetFileDescriptor
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.SoundPool
+import android.os.SystemClock
 object Sfx {
     private var pool: SoundPool? = null
     private var ctxRef: Context? = null
     private val ids = HashMap<String, Int>()
+    var quietUntil: Long = 0L
+        private set
     private val files = mapOf(
         "clack" to "clack.wav",
         "btn" to "btn.wav",
@@ -74,5 +77,8 @@ object Sfx {
         } catch (e: Exception) {
         }
     }
-    fun voice(name: String, female: Boolean, vol: Float = 1f) = play(if (female) "${name}_f" else name, vol)
+    fun voice(name: String, female: Boolean, vol: Float = 1f) {
+        play(if (female) "${name}_f" else name, vol)
+        quietUntil = SystemClock.elapsedRealtime() + 900
+    }
 }

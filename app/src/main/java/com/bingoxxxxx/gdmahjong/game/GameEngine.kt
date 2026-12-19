@@ -7,6 +7,7 @@ class GameEngine(private val random: Random = Random.Default) {
         Player(id, when (id) { 0 -> "你"; 1 -> "阿强"; 2 -> "阿珍"; else -> "阿明" }, id == 0, female = id == 2)
     }
     var wall: MutableList<Int> = ArrayList()
+    var horseWall: List<Int> = emptyList()
     var dealer = 0
     var current = 0
     var phase = Phase.IDLE
@@ -21,6 +22,9 @@ class GameEngine(private val random: Random = Random.Default) {
         for (p in players) { p.hand.clear(); p.melds.clear(); p.discards.clear() }
         repeat(13) { for (p in players) p.hand.add(wall.removeAt(wall.lastIndex)) }
         players[dealer].hand.add(wall.removeAt(wall.lastIndex))
+        horseWall = buildList {
+            repeat(6) { if (wall.isNotEmpty()) add(wall.removeAt(wall.lastIndex)) }
+        }
         current = dealer
         pendingDraw = players[dealer].hand.last()
         phase = Phase.DISCARD
@@ -149,8 +153,7 @@ class GameEngine(private val random: Random = Random.Default) {
         tile <= 30 -> tile - 27
         else -> 0
     }
-    fun flipHorses(count: Int = 6): List<Int> =
-        if (wall.size >= count) wall.subList(0, count).toList() else wall.toList()
+    fun flipHorses(count: Int = 6): List<Int> = horseWall.take(count)
     var horsePts: Double = 1.0
     fun settle(winner: Int, result: WinResult, loser: Int = -1): SettleDetail {
         val winnerWind = (winner - dealer + 4) % 4

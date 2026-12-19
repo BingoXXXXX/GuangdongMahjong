@@ -45,9 +45,12 @@ class MahjongView @JvmOverloads constructor(
         val startMs: Long, val dur: Long = 380L, val fromIdx: Int = -1
     )
     private var discardAnim: DiscardAnim? = null
-    private var aiThinkUntil = 0L      
+    private var aiThinkUntil = 0L
     private var aiThinkPid = -1
     private var aiThinkDur = 8000L
+    private var aiBarGhostPid = -1
+    private var aiBarGhostUntil = 0L
+    private var aiBarGhostDur = 0L
     private var aiPending: Runnable? = null
     private var settingsOpen = false
     private var recordsOpen = false
@@ -115,12 +118,20 @@ class MahjongView @JvmOverloads constructor(
         textPaint.color = Color.rgb(255, 230, 150)
         canvas.drawText(message, w / 2, h * 0.095f, textPaint)
         val nowMs = SystemClock.elapsedRealtime()
-        if (screen == Screen.PLAYING && aiThinkPid >= 0 && nowMs < aiThinkUntil && !claimOpen) {
-            val left = ((aiThinkUntil - nowMs) / aiThinkDur.toFloat()).coerceIn(0f, 1f)
+        val barPid: Int
+        val barUntil: Long
+        val barDur: Long
+        if (aiThinkPid >= 0 && nowMs < aiThinkUntil) {
+            barPid = aiThinkPid; barUntil = aiThinkUntil; barDur = aiThinkDur
+        } else if (aiBarGhostPid >= 0 && nowMs < aiBarGhostUntil && aiThinkPid < 0) {
+            barPid = aiBarGhostPid; barUntil = aiBarGhostUntil; barDur = aiBarGhostDur
+        } else { barPid = -1; barUntil = 0; barDur = 1 }
+        if (screen == Screen.PLAYING && barPid >= 0 && !claimOpen) {
+            val left = ((barUntil - nowMs) / barDur.toFloat()).coerceIn(0f, 1f)
             val smallW = w * 0.030f
             val pad = w * 0.012f
             paint.color = Color.argb(150, 0, 0, 0)
-            when (aiThinkPid) {
+            when (barPid) {
                 2 -> {
                     val bw2 = w * 0.20f; val bh2 = h * 0.016f
                     val bx = w * 0.40f; val by = h * 0.11f + smallW * 1.35f + h * 0.018f
@@ -155,13 +166,23 @@ class MahjongView @JvmOverloads constructor(
         }
         val leftHand = engine.players[3].hand
         for (i in leftHand.indices) {
-            if (trainingMode) drawTile(canvas, w * 0.012f, h * 0.20f + i * smallH * 0.66f, smallW, smallH, leftHand[i], 1f)
-            else drawTileBack(canvas, w * 0.012f, h * 0.20f + i * smallH * 0.66f, smallW, smallH)
+            val cx3 = w * 0.012f + smallH / 2f
+            val cy3 = h * 0.20f + i * smallH * 0.66f + smallH / 2f
+            canvas.save()
+            canvas.rotate(90f, cx3, cy3)
+            if (trainingMode) drawTile(canvas, cx3 - smallW / 2f, cy3 - smallH / 2f, smallW, smallH, leftHand[i], 1f)
+            else drawTileBack(canvas, cx3 - smallW / 2f, cy3 - smallH / 2f, smallW, smallH)
+            canvas.restore()
         }
         val rightHand = engine.players[1].hand
         for (i in rightHand.indices) {
-            if (trainingMode) drawTile(canvas, w - w * 0.012f - smallW, h * 0.20f + i * smallH * 0.66f, smallW, smallH, rightHand[i], 1f)
-            else drawTileBack(canvas, w - w * 0.012f - smallW, h * 0.20f + i * smallH * 0.66f, smallW, smallH)
+            val cx1 = w - w * 0.012f - smallH / 2f
+            val cy1 = h * 0.20f + i * smallH * 0.66f + smallH / 2f
+            canvas.save()
+            canvas.rotate(-90f, cx1, cy1)
+            if (trainingMode) drawTile(canvas, cx1 - smallW / 2f, cy1 - smallH / 2f, smallW, smallH, rightHand[i], 1f)
+            else drawTileBack(canvas, cx1 - smallW / 2f, cy1 - smallH / 2f, smallW, smallH)
+            canvas.restore()
         }
         drawRiver(canvas, w, h)
         drawMelds(canvas, w, h, smallW, smallH)
@@ -624,6 +645,7 @@ class MahjongView @JvmOverloads constructor(
         aiPending?.let { handler.removeCallbacks(it) }
         aiPending = null
         aiThinkUntil = 0; aiThinkPid = -1
+        aiBarGhostPid = -1; aiBarGhostUntil = 0
         engine.startRound((roundNo - 1) % 4)
         screen = Screen.PLAYING
         claimCtx = null
@@ -638,6 +660,7 @@ class MahjongView @JvmOverloads constructor(
     }
     private fun enterDiscard(pid: Int, immediate: Boolean = false) {
         if (screen != Screen.PLAYING) return
+        aiBarGhostPid = -1; aiBarGhostUntil = 0
         engine.current = pid
         engine.phase = GameEngine.Phase.DISCARD
         message = if (pid == 0) "轮到你出牌" else "${engine.players[pid].name} 思考中…"
@@ -672,7 +695,8 @@ class MahjongView @JvmOverloads constructor(
         if (discardAnim != null) return   
         Sfx.play("clack")
         val g0 = roundGen
-        handler.postDelayed({ if (g0 == roundGen && screen == Screen.PLAYING) Sfx.tileName(tile, engine.players[pid].female) }, 180)
+        val voiceWait = 180L + (Sfx.quietUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        handler.postDelayed({ if (g0 == roundGen && screen == Screen.PLAYING) Sfx.tileName(tile, engine.players[pid].female) }, voiceWait)
         selectedIdx = -1
         newTileIdx = -1
         val w = width.toFloat(); val h = height.toFloat()
@@ -869,6 +893,9 @@ class MahjongView @JvmOverloads constructor(
                     if (pend != null && pid >= 0) {
                         handler.removeCallbacks(pend)
                         aiPending = null
+                        aiBarGhostPid = pid
+                        aiBarGhostUntil = aiThinkUntil
+                        aiBarGhostDur = aiThinkDur
                         aiThinkUntil = 0; aiThinkPid = -1
                         aiTurn(pid)
                     }
@@ -912,7 +939,7 @@ class MahjongView @JvmOverloads constructor(
                 startRound()
             }
             "重置积分" -> { engine.players.forEach { it.score = 200.0 }; message = "积分已重置为200"; invalidate() }
-            "清空积分" -> { engine.players.forEach { it.score = 0.0 }; message = "所有积分已清空"; invalidate() }
+            "清空积分" -> { engine.players.forEach { it.score = 200.0 }; message = "积分已清空，恢复默认200分"; invalidate() }
         }
     }
     private fun declareWin(pid: Int, selfDraw: Boolean, from: Int) {
