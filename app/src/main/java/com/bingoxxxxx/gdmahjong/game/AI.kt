@@ -53,7 +53,7 @@ class MahjongAI(val difficulty: Difficulty, private val random: Random = Random.
             val flushBonus = if (suitBias != -1 && (Tiles.suitOf(t) == suitBias || Tiles.suitOf(t) == -1)) 3 else -3
             val safety = if (t in visible) 2 else 0          
             val usefulness = -tileUsefulness(t, remain)      
-            val loneHonor = if (t >= 27 && hand.count { it == t } < 2) -4 else 0
+            val loneHonor = if (t >= 27 && hand.count { it == t } < 2) 4 else 0
             val key = commits * 4 + flushBonus + safety + usefulness + loneHonor
             if (key > bestKey) { bestKey = key; best = t }
         }

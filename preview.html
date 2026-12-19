@@ -64,12 +64,10 @@ document.addEventListener('pointerdown',()=>sfx('btn'),{once:true});
 let scores=[200,200,200,200];
 let horsePts=1;
 try{
-  const s=localStorage.getItem('mj_scores'),h=localStorage.getItem('mj_horsepts');
-  const p=s?JSON.parse(s):null;
-  if(Array.isArray(p)&&p.length===4&&p.every(v=>typeof v==='number'&&isFinite(v)))scores=p;
+  const h=localStorage.getItem('mj_horsepts');
   if(h)horsePts=Math.max(.5,Math.min(8,+h||1));
 }catch(e){}
-function saveScores(){try{localStorage.setItem('mj_scores',JSON.stringify(scores));localStorage.setItem('mj_horsepts',horsePts);}catch(e){}}
+function saveScores(){try{localStorage.setItem('mj_horsepts',horsePts);}catch(e){}}
 function fmtP(v){const r=Math.round(v*10)/10;return r===Math.floor(r)?''+Math.floor(r):''+r;}
 function hasConcealedKong(){
   const cnt={};
@@ -607,7 +605,8 @@ cv.addEventListener('pointerup',e=>{
       hand.push(nt);isNew=true;
       myTurn=true;
       voice('kong',false);
-      tip='杠！'+tname(t)+' 明杠副露 · 放杠者给你1分 · 补一张牌 · 请出牌';draw();return;
+      scores[from]-=horsePts;scores[0]+=horsePts;saveScores();
+      tip='杠！'+tname(t)+' 明杠副露 · 放杠者给你'+fmtP(horsePts)+'分 · 补一张牌 · 请出牌';draw();return;
     }
     if(inRect(p,CLAIM[0],ys(2),BW,BH)){
       const t=claim.tile,from=claim.from;
@@ -634,8 +633,13 @@ cv.addEventListener('pointerup',e=>{
     draw();return;
   }
   if(claim&&!waitOpen&&inRect(p,WAIT[0],WAIT[1]+GAP*.92,BW,BH*.85)){
+    const f=claim.from;
+    if(aiTimer)barGhost={pid:aiTimer.pid,until:aiTimer.until,dur:aiTimer.dur};
+    aiTok++;clearTimeout(aiTO);aiTimer=null;
     claim=null;waitOpen=false;
-    tip='已跳过 · 等下家行动';
+    const next=(f+1)%4;
+    tip='已跳过';
+    if(next===0)playerDraws();else aiTurnDemo(next);
     draw();return;
   }
   if(!claim&&aiTimer&&!waitOpen&&inRect(p,WAIT[0],WAIT[1],BW,BH)){
@@ -730,15 +734,36 @@ function aiStepAt(p,delay){
   },delay);
 }
 function aiStep(p){aiStepAt(p,2000+Math.random()*6000);}
+function tileUsefulness(t,remain){
+  if(t>=27)return remain.filter(v=>v===t).length*3;
+  let s=0;const suit=(t/9)|0,rank=t%9;
+  for(const r of remain){
+    if(r===t){s+=3;continue;}
+    if(r>=27)continue;
+    if(((r/9)|0)===suit&&Math.abs((r%9)-rank)<=2)s+=2;
+  }
+  return s;
+}
 function aiPick(p){
   const h=aiHands[p-1];
-  const cnt={};hand.forEach(v=>cnt[v]=(cnt[v]||0)+1);
-  const pv=Object.keys(cnt).find(k=>cnt[k]>=2&&+k!==J);
-  if(pv!==undefined&&h.includes(+pv)&&Math.random()<0.6)return +pv;
-  const honors=h.filter(t=>t>=27&&t!==J);
-  if(honors.length)return honors[(Math.random()*honors.length)|0];
-  const pool=h.filter(t=>t!==J);
-  return pool.length?pool[(Math.random()*pool.length)|0]:h[0];
+  const cand=h.filter(t=>t!==J);
+  if(!cand.length)return h[0];
+  if(difficulty===0){
+    const honors=cand.filter(t=>t>=27);
+    const pool=(honors.length&&Math.random()<.7)?honors:cand;
+    return pool[(Math.random()*pool.length)|0];
+  }
+  const riversAll=rivers.flat();
+  let best=cand[0],bestKey=-Infinity;
+  for(const t of cand){
+    const remain=cand.filter(v=>v!==t);
+    const lone=t>=27&&!remain.includes(t);
+    const key=difficulty===1
+      ?-(tileUsefulness(t,remain)+(lone?-1:0))
+      :-(tileUsefulness(t,remain)*2)+(lone?4:0)+(riversAll.includes(t)?2:0);
+    if(key>bestKey){bestKey=key;best=t;}
+  }
+  return best;
 }
 function aiTurnDemo(p){
   aiTimer=null;
@@ -770,7 +795,7 @@ function aiTurnDemo(p){
 }
 function afterAI(p){
   const next=(p+1)%4;
-  if(next===0){setTimeout(playerDraws,600);}
+  if(next===0){playerDraws();}
   else aiStep(next);
 }
 function loopClaim(){
