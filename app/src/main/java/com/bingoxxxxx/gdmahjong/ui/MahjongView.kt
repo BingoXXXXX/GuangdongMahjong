@@ -546,7 +546,7 @@ class MahjongView @JvmOverloads constructor(
         difficulty = level
         ai = MahjongAI(level)
         roundNo = 1
-        engine.players.forEach { it.score = 0 }
+        engine.players.forEach { it.score = 200.0 }
         startRound()
     }
     private fun startRound() {
@@ -821,7 +821,7 @@ class MahjongView @JvmOverloads constructor(
                 roundNo++
                 startRound()
             }
-            "重置积分" -> { engine.players.forEach { it.score = 0.0 }; message = "积分已重置"; invalidate() }
+            "重置积分" -> { engine.players.forEach { it.score = 200.0 }; message = "积分已重置为200"; invalidate() }
             "清空积分" -> { engine.players.forEach { it.score = 0.0 }; message = "所有积分已清空"; invalidate() }
         }
     }

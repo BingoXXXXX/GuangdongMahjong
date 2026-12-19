@@ -56,7 +56,7 @@ data class Player(
     val hand: MutableList<Int> = ArrayList(),
     val melds: MutableList<Meld> = ArrayList(),
     val discards: MutableList<Int> = ArrayList(),
-    var score: Double = 0.0,
+    var score: Double = 200.0,
     var isDealer: Boolean = false
 )
 data class ClaimOption(

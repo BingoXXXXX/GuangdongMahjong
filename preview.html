@@ -50,7 +50,7 @@ function tileVoice(t){
 }
 document.addEventListener('pointerdown',()=>sfx('btn'),{once:true});
 
-let scores=[0,0,0,0];
+let scores=[200,200,200,200];
 let horsePts=1;
 try{
   const s=localStorage.getItem('mj_scores'),h=localStorage.getItem('mj_horsepts');
@@ -63,14 +63,14 @@ function fmtP(v){const r=Math.round(v*10)/10;return r===Math.floor(r)?''+Math.fl
 function tname(t){return t<9?(t+1)+'万':t<18?(t-8)+'条':t<27?(t-17)+'筒':['东','南','西','北','中','发','白'][t-27];}
 function jr(s){const v=Math.sin(s*127.1+311.7)*43758.5453;return v-Math.floor(v);}
 
-let hand=[0,8,9,13,17,18,22,26,27,30,31,31,2];
+let hand=[];
 let isNew=false;
 let myTurn=true;
 let sel=-1;
 let dragI=-1,dragX=0,dragInsert=-1,dragging=false,slid=false;
 let hideIdx=-1;
 let lastDiscard=-1,lastRect=null;
-let rivers=[[9,10,11,12],[18,19,20,21,22],[27,28,29,25],[5,15]];
+let rivers=[[],[],[],[]];
 let tip='轮到你出牌：点击选牌再点出 · 上滑快出 · 左右拖理牌';
 let handRects=[];
 let pileIdx=0;
@@ -486,7 +486,7 @@ cv.addEventListener('pointerup',e=>{
     if(inRect(p,W/2-W*.26,H*.44,pw,H*.075)){horsePts=Math.max(.5,horsePts-.5);saveScores();draw();return;}
     if(inRect(p,W/2+W*.26-pw,H*.44,pw,H*.075)){horsePts=Math.min(8,horsePts+.5);saveScores();draw();return;}
     if(inRect(p,W/2-W*.31,H*.555,W*.62,H*.085)){settingsOpen=false;skipRound();draw();return;}
-    if(inRect(p,W/2-W*.31,H*.665,W*.30,H*.085)){scores=[0,0,0,0];saveScores();tip='积分已重置';draw();return;}
+    if(inRect(p,W/2-W*.31,H*.665,W*.30,H*.085)){scores=[200,200,200,200];saveScores();tip='积分已重置为200';draw();return;}
     if(inRect(p,W/2+W*.01,H*.665,W*.30,H*.085)){scores=[0,0,0,0];try{localStorage.removeItem('mj_scores');localStorage.removeItem('mj_horsepts');}catch(e){}saveScores();tip='所有积分已清空';draw();return;}
     if(inRect(p,W/2-W*.16,H*.785,W*.32,H*.085)){settingsOpen=false;draw();return;}
     return;
@@ -558,12 +558,20 @@ cv.addEventListener('pointerup',e=>{
   } else sel=-1;
   draw();
 });
-function resetDemo(){
-  hand=[0,8,9,13,17,18,22,26,27,30,31,31,2];
+function dealRound(){
+  deck=[...Array(136).keys()].map(i=>i%34);
+  for(let i=deck.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;[deck[i],deck[j]]=[deck[j],deck[i]];}
+  hand=deck.splice(0,13);
+  rivers=[[],[],[],[]];
+  const counts=[3,4+((Math.random()*3)|0),4+((Math.random()*3)|0),4+((Math.random()*3)|0)];
+  for(let p=0;p<4;p++)for(let k=0;k<counts[p];k++)rivers[p].push(deck.pop());
   isNew=false;myTurn=true;sel=-1;
-  rivers=[[9,10,11,12],[18,19,20,21,22],[27,28,29,25],[5,15]];
   lastDiscard=-1;lastRect=null;
   claim=null;waitOpen=false;aiTimer=null;aiTok++;
+  myMelds=[];
+}
+function resetDemo(){
+  dealRound();
   tip='新的一局：点击选牌 / 上滑出牌 / 拖动理牌';
 }
 function skipRound(){
@@ -656,6 +664,7 @@ function playerDraws(){
   tip='轮到你摸牌：新牌放在右边 · 点击选牌 / 上滑出牌 / 拖动理牌';
   draw();
 }
+dealRound();
 ready();
 </script>
 </body>
