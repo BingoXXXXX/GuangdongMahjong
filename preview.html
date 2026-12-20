@@ -1045,8 +1045,9 @@ cv.addEventListener('pointerup',e=>{
     if(inRect(p,CLAIM[0],ys(3),BW,BH)){
       const cl=claim;
       claim=null;waitOpen=false;
-      if(cl.auto){tip='已跳过';afterClaims(cl.from);draw();return;}
-      aiTok++;clearTimeout(aiTO);aiTimer=null;
+      aiTok++;clearTimeout(aiTO);
+      if(cl.auto){tip='已跳过';processClaimQueue(cl.from,cl.tile,cl.qs,cl.after);draw();return;}
+      aiTimer=null;
       tip='已跳过 · 等下家行动';
       processClaimQueue(cl.from,cl.tile,cl.qs,cl.after);
       draw();return;
@@ -1060,7 +1061,7 @@ cv.addEventListener('pointerup',e=>{
     if(cl.auto){
       cl.deadline=performance.now()+3000;tip='请选择碰 / 杠';
       const tok=aiTok;
-      aiTO=setTimeout(()=>{if(tok!==aiTok)return;claim=null;waitOpen=false;afterClaims(cl.from);draw();},3000);
+      aiTO=setTimeout(()=>{if(tok!==aiTok)return;claim=null;waitOpen=false;processClaimQueue(cl.from,cl.tile,cl.qs,cl.after);draw();},3000);
     }
     else tip='已让其他玩家等你 · 请选择碰/杠/跳过';
     draw();return;
@@ -1308,7 +1309,7 @@ function processClaimQueue(f,t,qs,i){
     if(q===f){i++;continue;}
     if(q===0){
       const hc=hand.filter(v=>v===t).length;
-      if(hc>=2){openAutoClaim(f,t);i++;continue;}
+      if(hc>=2){openAutoClaim(f,t,qs,i+1);return;}
       i++;continue;
     }
     if(q===2){
@@ -1331,11 +1332,14 @@ function resolveClaims(f,t){
   if(demoSettle||fakeSettle||wallOut)return;
   processClaimQueue(f,t,seatOrder(f),0);
 }
-function openAutoClaim(f,t){
+function openAutoClaim(f,t,qs,after){
   const c=hand.filter(v=>v===t).length;
-  claim={tile:t,canPong:c>=2,canKong:c>=3,from:f,deadline:performance.now()+2600,auto:true,qs:null,after:0};
+  claim={tile:t,canPong:c>=2,canKong:c>=3,from:f,deadline:performance.now()+2600,auto:true,qs:qs,after:after};
   waitOpen=false;
   tip=AI_NAMES[f]+'打出 '+tname(t)+' —— 可碰/杠！';
+  aiTok++;clearTimeout(aiTO);
+  const tok=aiTok;
+  aiTO=setTimeout(()=>{if(tok!==aiTok)return;claim=null;waitOpen=false;processClaimQueue(f,t,qs,after);draw();},2600);
   if(netRole===1)sendSnap();
 }
 function openGuestClaim(f,t,qs,after,g){

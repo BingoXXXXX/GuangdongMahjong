@@ -1,0 +1,146 @@
+const fs = require('fs');
+const vm = require('vm');
+const path = require('path');
+
+const html = fs.readFileSync(path.join(__dirname, '..', 'preview.html'), 'utf8');
+const code = html.match(/<script>([\s\S]*)<\/script>/)[1];
+
+let fakeNow = 0;
+let timerId = 1;
+const timers = new Map();
+function setTimeout(fn, ms) {
+  const id = timerId++;
+  timers.set(id, { at: fakeNow + Math.max(0, ms || 0), fn });
+  return id;
+}
+function clearTimeout(id) { timers.delete(id); }
+function raf(fn) { return setTimeout(fn, 16); }
+
+function mkCtxProxy() {
+  return new Proxy({}, {
+    get(t, k) { if (k === 'canvas') return undefined; return (...a) => undefined; },
+    set() { return true; }
+  });
+}
+const handlers = {};
+const cvStub = {
+  getContext: () => mkCtxProxy(),
+  addEventListener: (type, fn) => { handlers[type] = fn; },
+  getBoundingClientRect: () => ({ left: 0, top: 0, width: 1200, height: 675 }),
+  width: 1200, height: 675
+};
+class ImageStub { constructor() { this.width = 0; this.height = 0; } }
+class AudioStub { constructor() {} play() { return { catch: () => {} }; } }
+const storage = new Map();
+function mkEl() { return { style: { display: '' }, onclick: null, value: '', textContent: '', focus() {} }; }
+
+const sandbox = {
+  console, Math, JSON, Object, Array, Set, Map,
+  performance: { now: () => fakeNow },
+  setTimeout, clearTimeout,
+  requestAnimationFrame: raf,
+  document: { addEventListener: () => {}, getElementById: id => id === 'c' ? cvStub : mkEl() },
+  Image: ImageStub,
+  Audio: AudioStub,
+  localStorage: {
+    getItem: k => storage.has(k) ? storage.get(k) : null,
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: k => storage.delete(k)
+  }
+};
+vm.createContext(sandbox);
+vm.runInContext(code + `
+;globalThis.__get=k=>eval(k);globalThis.__set=(k,v)=>eval(k+"="+v);
+`, sandbox, { filename: 'smoke.js' });
+
+const S = new Proxy({}, { get: (t, k) => sandbox.__get(k), set: (t, k, v) => { sandbox.__set(k, typeof v === 'string' ? v : JSON.stringify(v)); return true; } });
+function click(x, y) {
+  handlers.pointerdown({ clientX: x, clientY: y });
+  handlers.pointerup({ clientX: x, clientY: y });
+}
+const W = 1200, H = 675;
+const WAIT = [W * .87, H * .42];
+const CLAIM = [W * .72, H * .20];
+const BW = W * .085, BH = H * .11, GAP = H * .125;
+
+let pass = 0, fail = 0;
+function ok(cond, msg) {
+  if (cond) { pass++; console.log('  ok -', msg); }
+  else { fail++; console.log('  FAIL -', msg); }
+}
+function advance(ms) {
+  const end = fakeNow + ms;
+  while (true) {
+    let next = null;
+    for (const [id, t] of timers) if (!next || t.at < next.at) { if (t.at <= end) next = { at: t.at, id, fn: t.fn }; else if (!next || t.at < next.at) next = { at: t.at, id, fn: t.fn }; }
+    if (!next || next.at > end) break;
+    timers.delete(next.id);
+    fakeNow = Math.max(fakeNow, next.at);
+    next.fn();
+  }
+  fakeNow = end;
+}
+
+function setup(pongableByAI) {
+  S.exitNet();
+  timers.clear();
+  S.diceAnim = null;
+  S.aiTO = null; S.aiTok = (S.aiTok || 0) + 1;
+  S.dealRound();
+  const no4 = [0,1,2,3,5,6,7,8,9,10,11,12,13];
+  for (let i = 0; i < 3; i++) S.aiHands[i] = pongableByAI ? no4.slice() : [4,4,4,...no4.slice(0,10)];
+  S.hand = [4,4,5,6,7,8,9,10,11,12,13,14,15];
+  S.rivers = [[],[],[],[4]];
+  S.myTurn = false; S.claim = null; S.waitOpen = false;
+}
+
+console.log('场景1: 上家打出可碰牌, 等等按钮出现并可点碰');
+setup(true);
+S.resolveClaims(3, 4);
+ok(S.claim && S.claim.auto === true && S.claim.tile === 4, 'auto claim 出现 tile=4');
+ok(!S.waitOpen, 'waitOpen 未打开');
+advance(500);
+ok(S.claim && !S.waitOpen, '500ms 后等等按钮仍在(未过期)');
+click(WAIT[0] + BW / 2, WAIT[1] + BH / 2);
+ok(S.waitOpen === true, '点等等 -> waitOpen=true');
+click(CLAIM[0] + BW / 2, CLAIM[1] + BH / 2);
+ok(S.claim === null && S.myMelds.length === 1 && S.myMelds[0].t === 4, '点碰 -> 副露成功');
+ok(S.rivers[3].length === 0, '河顶牌被碰走');
+ok(S.myTurn === true && S.hand.length === 11, '碰后11张待出牌');
+
+console.log('场景2: 上家打出可碰牌, 不点等等 -> 2.6秒后自动继续(轮到我摸牌)');
+setup(true);
+S.resolveClaims(3, 4);
+ok(S.claim && S.claim.auto, 'claim 出现');
+advance(1000);
+ok(S.claim && !S.myTurn, '1秒时仍在等等窗口');
+advance(1700);
+ok(!S.claim, '2.6秒后 claim 自动清除');
+ok(S.myTurn === true && S.hand.length === 14, '自动继续: 轮到我摸牌(14张)');
+
+console.log('场景3: 点等等后不选 -> 3秒兜底自动跳过并继续');
+setup(true);
+S.resolveClaims(3, 4);
+click(WAIT[0] + BW / 2, WAIT[1] + BH / 2);
+ok(S.waitOpen, '等等已点开');
+advance(3100);
+ok(!S.claim && !S.waitOpen, '3秒后自动跳过');
+ok(S.myTurn === true && S.hand.length === 14, '跳过后轮到我摸牌');
+
+console.log('场景4: 我不碰但AI可碰 -> 2.6秒后AI碰走');
+setup(false);
+S.resolveClaims(3, 4);
+advance(2700);
+ok(!S.claim, 'claim 清除');
+const aiPonged = S.aiMelds.some(m => m.length && m[0].t === 4) || S.rivers[3].length === 0 && S.aiMelds.some(m => m.length);
+ok(aiPonged, 'AI 碰走了该牌(队列续走)');
+
+console.log('场景5: 摸牌阶段无残留 claim(少牌回归)');
+setup(true);
+S.resolveClaims(3, 4);
+S.playerDraws();
+ok(!S.claim, 'playerDraws 清 claim');
+ok(S.hand.length === 14, '手牌14张不炸');
+
+console.log(`\nSMOKE ${fail === 0 ? 'PASS' : 'FAIL'}: ${pass} ok, ${fail} fail`);
+process.exit(fail ? 1 : 0);
