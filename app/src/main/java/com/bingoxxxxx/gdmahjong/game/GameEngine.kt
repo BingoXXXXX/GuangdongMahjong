@@ -128,8 +128,8 @@ class GameEngine(private val random: Random = Random.Default) {
         if (concealed) {
             for (p in players) if (p.id != pid) { p.score -= 1; players[pid].score += 1 }
         } else if (from >= 0) {
-            players[from].score -= horsePts
-            players[pid].score += horsePts
+            players[from].score -= 1
+            players[pid].score += 1
         }
         if (wall.isNotEmpty()) {
             val t = wall.removeAt(wall.lastIndex)
@@ -195,8 +195,9 @@ class GameEngine(private val random: Random = Random.Default) {
             }
         } else {
             val l = if (loser >= 0) loser else (winner + 1) % 4
-            delta[l] -= points * 3
-            delta[winner] += points * 3
+            for (p in players) if (p.id != winner) delta[p.id] -= points
+            delta[l] -= points
+            delta[winner] += points * 4
         }
         for (p in players) p.score += delta[p.id]
         phase = Phase.OVER

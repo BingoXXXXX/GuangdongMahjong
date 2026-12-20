@@ -113,6 +113,48 @@ class MahjongView @JvmOverloads constructor(
             Screen.PLAYING -> drawTable(canvas, w, h)
             Screen.ROUND_OVER -> { drawTable(canvas, w, h); drawResult(canvas, w, h) }
         }
+        if (diceUntil > SystemClock.elapsedRealtime()) {
+            drawDiceOverlay(canvas, w, h)
+            postInvalidateDelayed(50)
+        }
+    }
+    private fun drawDiceOverlay(canvas: Canvas, w: Float, h: Float) {
+        paint.color = Color.argb(170, 0, 0, 0)
+        canvas.drawRect(0f, 0f, w, h, paint)
+        val now = SystemClock.elapsedRealtime()
+        val done = now > diceUntil - 900
+        val sz = w * 0.075f
+        val gy = h * 0.42f
+        val shake = if (done) 0f else ((now / 60) % 2 * 2 - 1) * h * 0.006f
+        val d1 = if (done) ((diceN + 1) / 2).coerceIn(1, 6) else (1..6).random()
+        val d2 = if (done) (diceN - d1).coerceIn(1, 6) else (1..6).random()
+        drawDie(canvas, w / 2 - sz - sz * 0.15f, gy + shake, sz, d1)
+        drawDie(canvas, w / 2 + sz * 0.15f, gy - shake, sz, d2)
+        textPaint.textSize = h * 0.032f
+        textPaint.color = Color.rgb(255, 230, 150)
+        textPaint.textAlign = Paint.Align.CENTER
+        canvas.drawText(if (done) "骰子 $diceN 点 · ${if (role == 2 && diceFirst == 2) "你" else seatName(diceFirst)} 先出牌" else "掷骰中…", w / 2, gy - sz * 0.75f, textPaint)
+        textPaint.textAlign = Paint.Align.LEFT
+    }
+    private fun drawDie(canvas: Canvas, x: Float, y: Float, s: Float, n: Int) {
+        paint.color = Color.rgb(245, 242, 232)
+        canvas.drawRoundRect(RectF(x, y, x + s, y + s), s * 0.2f, s * 0.2f, paint)
+        paint.color = Color.rgb(201, 185, 138)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = s * 0.04f
+        canvas.drawRoundRect(RectF(x, y, x + s, y + s), s * 0.2f, s * 0.2f, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.rgb(51, 51, 51)
+        val o = s * 0.27f; val c = s / 2f
+        val pts: List<Pair<Float, Float>> = when (n) {
+            1 -> listOf(c to c)
+            2 -> listOf(o to o, s - o to s - o)
+            3 -> listOf(o to o, c to c, s - o to s - o)
+            4 -> listOf(o to o, s - o to o, o to s - o, s - o to s - o)
+            5 -> listOf(o to o, s - o to o, c to c, o to s - o, s - o to s - o)
+            else -> listOf(o to o, s - o to o, o to c, s - o to c, o to s - o, s - o to s - o)
+        }
+        for ((qx, qy) in pts) canvas.drawCircle(x + qx, y + qy, s * 0.09f, paint)
     }
     private fun drawMenu(canvas: Canvas, w: Float, h: Float) {
         textPaint.textSize = h * 0.11f
@@ -700,6 +742,9 @@ class MahjongView @JvmOverloads constructor(
         if (role != 0) startNet()
         startRound()
     }
+    private var diceN = 0
+    private var diceFirst = 0
+    private var diceUntil = 0L
     private fun startRound() {
         roundGen++
         val g = roundGen
@@ -710,7 +755,23 @@ class MahjongView @JvmOverloads constructor(
         aiPending = null
         aiThinkUntil = 0; aiThinkPid = -1
         aiBarGhostPid = -1; aiBarGhostUntil = 0
-        engine.startRound((roundNo - 1) % 4)
+        discardAnim = null
+        selectedIdx = -1
+        dragIdx = -1
+        diceN = 2 + (0..11).random()
+        diceFirst = ((roundNo - 1) + diceN - 1) % 4
+        diceUntil = SystemClock.elapsedRealtime() + 2500
+        screen = Screen.PLAYING
+        claimCtx = null
+        claimOpen = false
+        message = "第 $roundNo 局 · 掷骰中…"
+        if (role == 1) sendSnap()
+        invalidate()
+        handler.postDelayed({ if (g == roundGen) beginDeal(g) }, 2500)
+    }
+    private fun beginDeal(g: Int) {
+        diceUntil = 0
+        engine.startRound(diceFirst)
         screen = Screen.PLAYING
         claimCtx = null
         claimOpen = false
@@ -718,7 +779,7 @@ class MahjongView @JvmOverloads constructor(
         selectedIdx = -1
         dragIdx = -1
         newTileIdx = if (engine.dealer == 0) engine.players[0].hand.size - 1 else -1
-        message = "第 $roundNo 局开始"
+        message = "骰子 $diceN 点 · ${engine.players[engine.dealer].name} 先出牌"
         if (role == 1) sendSnap()
         invalidate()
         handler.postDelayed({ if (g == roundGen) enterDiscard(engine.current) }, 300)
@@ -738,7 +799,7 @@ class MahjongView @JvmOverloads constructor(
         invalidate()
         if (pid != 0 && !immediate) {
             val g = roundGen
-            val delay = 2000L + (Math.random() * 6000).toLong()
+            val delay = 1000L + (Math.pow(Math.random(), 2.0) * 6000).toLong()
             aiThinkPid = pid
             aiThinkDur = delay
             aiThinkUntil = SystemClock.elapsedRealtime() + delay
@@ -897,6 +958,7 @@ class MahjongView @JvmOverloads constructor(
     private var dragging = false
     private var handTh = 0f   
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (diceUntil > SystemClock.elapsedRealtime()) return true
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
                 touchDownX = event.x; touchDownY = event.y
@@ -1307,6 +1369,10 @@ class MahjongView @JvmOverloads constructor(
             o.put("settle", s2)
         } else o.put("settle", JSONObject.NULL)
         o.put("tip", message)
+        if (diceUntil > SystemClock.elapsedRealtime()) {
+            o.put("dice", JSONObject().put("n", diceN).put("first", diceFirst)
+                .put("ms", diceUntil - SystemClock.elapsedRealtime()))
+        } else o.put("dice", JSONObject.NULL)
         Cloud.rpc("mj_set_state", JSONObject().put("p_code", roomCode!!).put("p_state", o.toString())) { _, _ -> }
     }
     private fun applySnap(s: JSONObject) {
@@ -1390,6 +1456,12 @@ class MahjongView @JvmOverloads constructor(
             screen = Screen.PLAYING
         }
         message = s.optString("tip", message)
+        val dc = s.optJSONObject("dice")
+        if (dc != null) {
+            diceN = dc.optInt("n")
+            diceFirst = dc.optInt("first")
+            diceUntil = SystemClock.elapsedRealtime() + dc.optLong("ms", 2500)
+        } else diceUntil = 0
         selectedIdx = -1
         invalidate()
     }
