@@ -163,5 +163,25 @@ ok(S.claim && S.claim.blocking && S.claim.from === 2, 'f=2阻塞claim');
 advance(3200);
 ok((!S.claim || S.claim.from !== 2) && (S.myTurn || S.aiTimer || S.claim), 'f=2窗口关闭且游戏续走');
 
+console.log('场景8: 灰色等等也能打断AI并恢复');
+setup(false, false);
+S.claim = {tile:9,canPong:false,canKong:false,from:1,deadline:fakeNow+3000,auto:true,blocking:false,qs:null,after:0};
+S.waitOpen = false;
+S.aiSchedule(1, 2000, () => {});
+ok(S.claim && !S.claim.blocking, '非阻塞claim出现');
+ok(S.aiTimer && S.aiTimer.pid === 1, 'AI1思考中');
+click(WAIT[0] + BW / 2, WAIT[1] + BH / 2);
+ok(S.waitOpen === true, '点灰色等等 -> 暂停');
+ok(!S.aiTimer, 'AI思考被打断(计时器清除)');
+advance(1000);
+ok(!S.aiTimer && S.waitOpen, '暂停期间AI仍不出牌');
+click(CLAIM[0] + BW / 2, CLAIM[1] + 3 * GAP + BH / 2);
+ok(!S.waitOpen && !S.claim, '点跳过关闭');
+ok(S.aiTimer && S.aiTimer.pid === 1, 'AI思考恢复(计时器还原)');
+const before = S.aiTimer.until - fakeNow;
+ok(before > 1950 && before <= 2100, '恢复剩余时间(暂停期不消耗)');
+advance(2100);
+ok(!S.aiTimer, '剩余时间到后AI行动');
+
 console.log(`\nSMOKE ${fail === 0 ? 'PASS' : 'FAIL'}: ${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

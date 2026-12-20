@@ -401,7 +401,7 @@ function draw(){
     if(settingsOpen){if(recordsOpen)drawRecords();else drawSettings();return;}
     btn('⚙',GX,GY,GW,GH,'#465a50');
     if(claim){
-      if(claim.auto&&(performance.now()>claim.deadline||!rivers[claim.from]||rivers[claim.from][rivers[claim.from].length-1]!==claim.tile)){claim=null;waitOpen=false;}
+      if(claim&&claim.auto&&!waitOpen&&(performance.now()>claim.deadline||!rivers[claim.from]||rivers[claim.from][rivers[claim.from].length-1]!==claim.tile)){claim=null;}
       if(claim&&!waitOpen){
         const left=Math.max(0,Math.min(1,(claim.deadline-performance.now())/3000));
         x.fillStyle='rgba(0,0,0,.4)';x.fillRect(WAIT[0],WAIT[1]-H*.028,BW,6);
@@ -1009,7 +1009,6 @@ cv.addEventListener('pointerup',e=>{
   if(inRect(p,GX,GY,GW,GH)){settingsOpen=true;draw();return;}
   if(claim&&waitOpen){
     const ys=i=>CLAIM[1]+i*GAP;
-    if(claim.auto&&(performance.now()>claim.deadline||rivers[claim.from][rivers[claim.from].length-1]!==claim.tile)){claim=null;waitOpen=false;draw();return;}
     if(netRole===2){
       if(inRect(p,CLAIM[0],ys(0),BW,BH)&&claim.canPong){claim=null;waitOpen=false;sendCmd({t:'claim',act:'pong'});tip='已选择碰 · 等待主机确认';draw();return;}
       if(inRect(p,CLAIM[0],ys(1),BW,BH)&&claim.canKong){claim=null;waitOpen=false;sendCmd({t:'claim',act:'kong'});tip='已选择杠 · 等待主机确认';draw();return;}
@@ -1044,28 +1043,36 @@ cv.addEventListener('pointerup',e=>{
       if(netRole===1){sendSfx({n:'kong',female:false});sendSnap();}
       tip='杠！'+tname(t)+' 明杠副露 · 放杠者给你1分 · 补一张牌 · 请出牌';draw();return;
     }
+    if(inRect(p,CLAIM[0],ys(0),BW,BH)&&!claim.canPong){tip='这张牌碰不了';draw();return;}
+    if(inRect(p,CLAIM[0],ys(1),BW,BH)&&!claim.canKong){tip='这张牌杠不了';draw();return;}
     if(inRect(p,CLAIM[0],ys(3),BW,BH)){
       const cl=claim;
       claim=null;waitOpen=false;
       aiTok++;clearTimeout(aiTO);
       if(cl.blocking){tip='已跳过';processClaimQueue(cl.from,cl.tile,cl.qs,cl.after);draw();return;}
-      tip='已关闭';
+      if(cl.resume){const rs=cl.resume;aiTimer={pid:rs.pid,until:performance.now()+rs.remain,dur:rs.dur,fn:rs.fn};const tk=aiTok;aiTO=setTimeout(()=>{if(tk!==aiTok)return;aiTimer=null;if(rs.fn)rs.fn();else aiTurnDemo(rs.pid);},rs.remain);}
+      tip='已关闭 · 游戏继续';
       draw();return;
     }
   }
   if(claim&&!waitOpen&&inRect(p,WAIT[0],WAIT[1],BW,BH)){
     const cl=claim;
-    if(cl.auto&&(performance.now()>cl.deadline||rivers[cl.from][rivers[cl.from].length-1]!==cl.tile)){claim=null;waitOpen=false;draw();return;}
     waitOpen=true;
     cl.deadline=performance.now()+3000;
-    if(cl.blocking){
+    if(netRole!==2&&aiTimer&&!myTurn){
+      cl.resume={fn:aiTimer.fn,pid:aiTimer.pid,remain:Math.max(300,aiTimer.until-performance.now()),dur:aiTimer.dur};
       aiTok++;clearTimeout(aiTO);aiTimer=null;
-      tip='请选择碰 / 杠';
-      const tok=aiTok;
-      aiTO=setTimeout(()=>{if(tok!==aiTok)return;claim=null;waitOpen=false;processClaimQueue(cl.from,cl.tile,cl.qs,cl.after);draw();},3000);
-    }else{
-      tip='无可碰杠 · 游戏继续';
     }
+    aiTok++;clearTimeout(aiTO);
+    tip=cl.canPong||cl.canKong?'请选择碰 / 杠':'已暂停 · 点跳过继续';
+    const tok=aiTok;
+    aiTO=setTimeout(()=>{
+      if(tok!==aiTok)return;
+      claim=null;waitOpen=false;
+      if(cl.resume){const rs=cl.resume;aiTimer={pid:rs.pid,until:performance.now()+rs.remain,dur:rs.dur,fn:rs.fn};const tk=aiTok;aiTO=setTimeout(()=>{if(tk!==aiTok)return;aiTimer=null;if(rs.fn)rs.fn();else aiTurnDemo(rs.pid);},rs.remain);}
+      else if(cl.blocking)processClaimQueue(cl.from,cl.tile,cl.qs,cl.after);
+      draw();
+    },3000);
     draw();return;
   }
   if(claim&&claim.auto&&!claim.blocking&&!waitOpen&&aiTimer&&inRect(p,WAIT[0],WAIT[1]+GAP*.92,BW,BH*.85)){
