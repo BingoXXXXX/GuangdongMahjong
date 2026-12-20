@@ -81,13 +81,13 @@ function softTap(){
     const t=AC.currentTime;
     const o=AC.createOscillator(),g=AC.createGain(),f=AC.createBiquadFilter();
     o.type='triangle';
-    o.frequency.setValueAtTime(300,t);
-    o.frequency.exponentialRampToValueAtTime(130,t+.07);
-    f.type='lowpass';f.frequency.value=850;
-    g.gain.setValueAtTime(.14,t);
-    g.gain.exponentialRampToValueAtTime(.001,t+.09);
+    o.frequency.setValueAtTime(950,t);
+    o.frequency.exponentialRampToValueAtTime(420,t+.045);
+    f.type='lowpass';f.frequency.value=2400;
+    g.gain.setValueAtTime(.16,t);
+    g.gain.exponentialRampToValueAtTime(.001,t+.07);
     o.connect(f);f.connect(g);g.connect(AC.destination);
-    o.start(t);o.stop(t+.1);
+    o.start(t);o.stop(t+.08);
   }catch(e){}
 }
 function sfx(n){
@@ -958,7 +958,6 @@ cv.addEventListener('pointermove',e=>{
   const dy=p.y-down.y,dx=p.x-down.x;
   if(dragging){dragX=p.x;return;}
   if(!dragging&&dy<-34&&Math.abs(dx)<50){slid=true;doDiscard(down.i);down=null;return;}
-  if(!myTurn)return;
   if(Math.abs(dx)>34&&Math.abs(dx)>Math.abs(dy)){dragging=true;dragI=down.i;isNew=false;}
 });
 cv.addEventListener('pointerup',e=>{
