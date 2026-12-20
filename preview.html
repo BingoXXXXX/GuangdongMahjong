@@ -400,6 +400,8 @@ function draw(){
   }else{
     if(settingsOpen){if(recordsOpen)drawRecords();else drawSettings();return;}
     btn('⚙',GX,GY,GW,GH,'#465a50');
+    x.fillStyle='rgba(255,255,255,.8)';x.font='11px monospace';x.textAlign='left';
+    x.fillText('dbg claim='+(claim?(tname(claim.tile)+'@'+claim.from+(waitOpen?'+open':'')+' '+Math.max(0,Math.round(claim.deadline-performance.now()))+'ms'):'-')+' hand='+hand.length+' myTurn='+(myTurn?1:0),10,14);
     if(claim){
       if(claim.auto&&(performance.now()>claim.deadline||!rivers[claim.from]||rivers[claim.from][rivers[claim.from].length-1]!==claim.tile)){claim=null;waitOpen=false;}
       if(claim&&!waitOpen){
