@@ -37,7 +37,7 @@
     <div class="lg-box">
       <div class="lg-title">联机对战</div>
       <div id="lg-main">
-        <button id="lg-solo">返回单机模式</button>
+        <button id="lg-solo">单机对战</button>
         <button id="lg-host">创建房间（联机）</button>
         <button id="lg-join">加入房间（联机）</button>
       </div>
@@ -1563,9 +1563,10 @@ $('lg-go').onclick=async()=>{
   }catch(e){err.textContent='网络错误 · 请重试';}
 };
 
-beginRound();
+dealRound();
 ready();
 frame();
+showLobby();
 </script>
 </body>
 </html>
