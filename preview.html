@@ -266,8 +266,8 @@ function draw(){
   if(diceAnim){drawDice();return;}
   x.textAlign='center';x.fillStyle='#ffe696';x.font='600 21px sans-serif';x.fillText(tip,W/2,66);
   let bar=null;
-  if(aiTimer&&!waitOpen&&!claim&&!guestClaim)bar={pid:aiTimer.pid,until:aiTimer.until,dur:aiTimer.dur};
-  else if(barGhost&&!waitOpen&&!claim&&!guestClaim&&!myTurn&&performance.now()<barGhost.until)bar=barGhost;
+  if(aiTimer&&!waitOpen&&(!claim||claim.auto)&&!guestClaim)bar={pid:aiTimer.pid,until:aiTimer.until,dur:aiTimer.dur};
+  else if(barGhost&&!waitOpen&&(!claim||claim.auto)&&!guestClaim&&!myTurn&&performance.now()<barGhost.until)bar=barGhost;
   if(bar&&(!anim||bar===barGhost)){
     const left=Math.max(0,Math.min(1,(bar.until-performance.now())/bar.dur));
     const sp=bar.pid;
@@ -401,6 +401,20 @@ function draw(){
     if(settingsOpen){if(recordsOpen)drawRecords();else drawSettings();return;}
     btn('⚙',GX,GY,GW,GH,'#465a50');
     if(claim){
+      if(claim.auto){
+        if(performance.now()>claim.deadline||!rivers[claim.from]||rivers[claim.from][rivers[claim.from].length-1]!==claim.tile){claim=null;waitOpen=false;}
+        else{
+          const ys=i=>CLAIM[1]+i*GAP;
+          const left=Math.max(0,Math.min(1,(claim.deadline-performance.now())/2600));
+          x.fillStyle='rgba(0,0,0,.4)';x.fillRect(CLAIM[0],CLAIM[1]-H*.028,BW,6);
+          x.fillStyle='#ffd75e';x.fillRect(CLAIM[0],CLAIM[1]-H*.028,BW*left,6);
+          btn('碰',CLAIM[0],ys(0),BW,BH,claim.canPong?'#f0c85a':'#64706a');
+          btn('杠',CLAIM[0],ys(1),BW,BH,claim.canKong?'#78aae6':'#64706a');
+          btn('胡',CLAIM[0],ys(2),BW,BH,'#e65a50');
+          if(aiTimer&&!anim&&!myTurn)btn('跳过',WAIT[0],WAIT[1],BW,BH,'#969ea5');
+        }
+      }
+      else{
       btn('等等',WAIT[0],WAIT[1],BW,BH,'#eb6446');
       if(!waitOpen){
         const left=Math.max(0,Math.min(1,(claim.deadline-performance.now())/3000));
@@ -414,6 +428,7 @@ function draw(){
         btn('杠',CLAIM[0],ys(1),BW,BH,claim.canKong?'#78aae6':'#64706a');
         btn('胡',CLAIM[0],ys(2),BW,BH,'#e65a50');
         btn('跳过',CLAIM[0],ys(3),BW,BH,'#969ea5');
+      }
       }
     }else if(aiTimer&&!anim&&!myTurn){
       btn('跳过',WAIT[0],WAIT[1],BW,BH,'#969ea5');
@@ -1008,8 +1023,9 @@ cv.addEventListener('pointerup',e=>{
     return;
   }
   if(inRect(p,GX,GY,GW,GH)){settingsOpen=true;draw();return;}
-  if(claim&&waitOpen){
+  if(claim&&(waitOpen||claim.auto)){
     const ys=i=>CLAIM[1]+i*GAP;
+    if(claim.auto&&(performance.now()>claim.deadline||rivers[claim.from][rivers[claim.from].length-1]!==claim.tile)){claim=null;waitOpen=false;draw();return;}
     if(netRole===2){
       if(inRect(p,CLAIM[0],ys(0),BW,BH)&&claim.canPong){claim=null;waitOpen=false;sendCmd({t:'claim',act:'pong'});tip='已选择碰 · 等待主机确认';draw();return;}
       if(inRect(p,CLAIM[0],ys(1),BW,BH)&&claim.canKong){claim=null;waitOpen=false;sendCmd({t:'claim',act:'kong'});tip='已选择杠 · 等待主机确认';draw();return;}
@@ -1057,19 +1073,20 @@ cv.addEventListener('pointerup',e=>{
     if(inRect(p,CLAIM[0],ys(3),BW,BH)){
       const cl=claim;
       claim=null;waitOpen=false;
+      if(cl.auto){tip='已跳过';draw();return;}
       aiTok++;clearTimeout(aiTO);aiTimer=null;
       tip='已跳过 · 等下家行动';
       processClaimQueue(cl.from,cl.tile,cl.qs,cl.after);
       draw();return;
     }
   }
-  if(claim&&inRect(p,WAIT[0],WAIT[1],BW,BH)){
+  if(claim&&!claim.auto&&inRect(p,WAIT[0],WAIT[1],BW,BH)){
     waitOpen=true;
     clearTimeout(aiTO);
     tip='已让其他玩家等你 · 请选择碰/杠/胡/跳过';
     draw();return;
   }
-  if(claim&&!waitOpen&&inRect(p,WAIT[0],WAIT[1]+GAP*.92,BW,BH*.85)){
+  if(claim&&!claim.auto&&!waitOpen&&inRect(p,WAIT[0],WAIT[1]+GAP*.92,BW,BH*.85)){
     const cl=claim;
     if(aiTimer)barGhost={pid:aiTimer.pid,until:aiTimer.until,dur:aiTimer.dur};
     aiTok++;clearTimeout(aiTO);aiTimer=null;
@@ -1078,7 +1095,7 @@ cv.addEventListener('pointerup',e=>{
     processClaimQueue(cl.from,cl.tile,cl.qs,cl.after);
     draw();return;
   }
-  if(!claim&&aiTimer&&!waitOpen&&inRect(p,WAIT[0],WAIT[1],BW,BH)){
+  if((!claim||claim.auto)&&aiTimer&&!waitOpen&&inRect(p,WAIT[0],WAIT[1],BW,BH)){
     barGhost={pid:aiTimer.pid,until:aiTimer.until,dur:aiTimer.dur};
     if(netRole===2){
       aiTok++;clearTimeout(aiTO);
@@ -1315,7 +1332,7 @@ function processClaimQueue(f,t,qs,i){
     if(q===f){i++;continue;}
     if(q===0){
       const hc=hand.filter(v=>v===t).length;
-      if(hc>=2||hcanWin){defaultClaim(f,t,qs,i+1);return;}
+      if(hc>=2||hcanWin){openAutoClaim(f,t);i++;continue;}
       i++;continue;
     }
     if(q===2){
@@ -1344,19 +1361,16 @@ function resolveClaims(f,t){
   }
   processClaimQueue(f,t,seatOrder(f),0);
 }
-function defaultClaim(f,t,qs,after){
+function openAutoClaim(f,t){
   const c=hand.filter(v=>v===t).length;
   const canW=!!winCheck(hand.concat([t]),myMelds.length);
-  claim={tile:t,canPong:c>=2,canKong:c>=3,canWin:canW,from:f,deadline:performance.now()+3000,qs,after};
+  claim={tile:t,canPong:c>=2,canKong:c>=3,canWin:canW,from:f,deadline:performance.now()+2600,auto:true,qs:null,after:0};
   waitOpen=false;
-  currentSeat=f;
-  tip=AI_NAMES[f]+'打出 '+tname(t)+(canW?' —— 可胡！':c>=2?' —— 可碰/杠！':'')+' 3秒内可点「等等」处理';
-  const tok=++aiTok;
-  aiTO=setTimeout(()=>{if(tok!==aiTok)return;claim=null;waitOpen=false;aiTimer=null;processClaimQueue(f,t,qs,after);if(netRole===1)sendSnap();draw();},3000);
-  loopClaim();
+  tip=AI_NAMES[f]+'打出 '+tname(t)+(canW?' —— 可胡！':c>=2?' —— 可碰/杠！':'');
   if(netRole===1)sendSnap();
 }
 function openGuestClaim(f,t,qs,after,g){
+  claim=null;waitOpen=false;
   guestClaim={tile:t,from:f,canPong:g.canPong,canKong:g.canKong,canWin:g.canWin,deadline:performance.now()+3000,qs,after};
   guestPhase='claim';currentSeat=f;
   tip='等待'+guestName+'决策…';
@@ -1373,6 +1387,7 @@ function concealedKongAI(p){
 function aiTurnDemo(p){
   aiTimer=null;
   if(demoSettle||fakeSettle||wallOut||diceAnim)return;
+  if(claim&&claim.auto){claim=null;waitOpen=false;}
   if(netRole===1&&p===2){guestTurnDraw();return;}
   const nt=nextTile();
   if(nt<0){setWallOut();claim=null;waitOpen=false;draw();return;}
@@ -1435,10 +1450,10 @@ function aiDoDiscard(p){
   if(hi>=0)aiHands[p-1].splice(hi,1);
   const startSeat=[null,[W-60,H*0.30],[W/2-18,74],[60,H*0.30]][p];
   const [ex,ey]=riverPos(p,rivers[p].length);
+  sfx('clack');setTimeout(()=>tileVoice(t,p===2),voiceDelay());
+  if(netRole===1)sendSfx({n:'tile',tile:t,female:false});
   startAnim(t,startSeat[0],startSeat[1],ex,ey,400,()=>{
-    sfx('clack');setTimeout(()=>tileVoice(t,p===2),voiceDelay());
     rivers[p].push(t);lastDiscard=t;barGhost=null;
-    if(netRole===1)sendSfx({n:'tile',tile:t,female:false});
     resolveClaims(p,t);
     if(netRole===1)sendSnap();
     draw();
