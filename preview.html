@@ -958,6 +958,7 @@ cv.addEventListener('pointermove',e=>{
   const dy=p.y-down.y,dx=p.x-down.x;
   if(dragging){dragX=p.x;return;}
   if(!dragging&&dy<-34&&Math.abs(dx)<50){slid=true;doDiscard(down.i);down=null;return;}
+  if(!myTurn)return;
   if(Math.abs(dx)>34&&Math.abs(dx)>Math.abs(dy)){dragging=true;dragI=down.i;isNew=false;}
 });
 cv.addEventListener('pointerup',e=>{
@@ -1139,7 +1140,8 @@ cv.addEventListener('pointerup',e=>{
     if(p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y-40&&p.y<=r.y+r.h){hit=r.i;break;}
   }
   if(hit>=0){
-    if(hit===sel)doDiscard(hit);
+    if(!myTurn){sel=-1;}
+    else if(hit===sel)doDiscard(hit);
     else{sel=hit;tip='再点一次出牌，或上滑直接出';}
   } else sel=-1;
   draw();
@@ -1195,7 +1197,7 @@ function skipRound(){
   tip='本局已跳过 · 新的一局开始';
 }
 function doDiscard(i){
-  if(anim||claim||demoSettle||fakeSettle||wallOut||diceAnim)return;
+  if(anim||claim||demoSettle||fakeSettle||wallOut||diceAnim||!myTurn)return;
   if(netRole===2){
     if(!myTurn||i<0||i>=hand.length)return;
     const t=hand[i];
