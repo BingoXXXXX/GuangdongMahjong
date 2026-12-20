@@ -1476,6 +1476,7 @@ function loopClaim(){
 function playerDraws(){
   if(demoSettle||fakeSettle||wallOut)return;
   barGhost=null;
+  if(claim&&claim.auto){claim=null;waitOpen=false;}
   const t=nextTile();
   if(t<0){setWallOut();draw();return;}
   hand.push(t);
