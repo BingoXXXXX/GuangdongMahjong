@@ -1263,7 +1263,6 @@ class MahjongView @JvmOverloads constructor(
                 handler.removeCallbacks(remoteClaimTimeout)
                 remoteClaimCtx = null
                 when (c.optString("act")) {
-                    "win" -> declareWin(2, false, ctx.from)
                     "pong" -> {
                         Sfx.voice("pong", engine.players[2].female)
                         sendSfx(JSONObject().put("n", "pong").put("female", engine.players[2].female))
@@ -1347,7 +1346,6 @@ class MahjongView @JvmOverloads constructor(
                 .put("from", rc.from)
                 .put("canPong", opts.any { it.type == ClaimOption.Type.PONG })
                 .put("canKong", opts.any { it.type == ClaimOption.Type.KONG })
-                .put("canWin", opts.any { it.type == ClaimOption.Type.WIN })
                 .put("remain", (claimDeadline - SystemClock.elapsedRealtime()).coerceAtLeast(400)))
         } else o.put("claim", JSONObject.NULL)
         if (aiThinkPid >= 0 && SystemClock.elapsedRealtime() < aiThinkUntil) {
@@ -1421,7 +1419,6 @@ class MahjongView @JvmOverloads constructor(
         val cl = s.optJSONObject("claim")
         if (cl != null && screen == Screen.PLAYING) {
             val opts = ArrayList<ClaimOption>()
-            if (cl.optBoolean("canWin")) opts.add(ClaimOption(ClaimOption.Type.WIN, cl.optInt("tile")))
             if (cl.optBoolean("canKong")) opts.add(ClaimOption(ClaimOption.Type.KONG, cl.optInt("tile")))
             if (cl.optBoolean("canPong")) opts.add(ClaimOption(ClaimOption.Type.PONG, cl.optInt("tile")))
             claimCtx = ClaimCtx(mapOf(0 to opts), listOf(0), 0, (cl.optInt("from") + 2) % 4)
@@ -1474,7 +1471,7 @@ class MahjongView @JvmOverloads constructor(
         handler.removeCallbacks(claimTimeout)
         if (role == 2) {
             val act = when (type) {
-                ClaimOption.Type.WIN -> "win"; ClaimOption.Type.PONG -> "pong"; ClaimOption.Type.KONG -> "kong"; else -> "skip"
+                ClaimOption.Type.PONG -> "pong"; ClaimOption.Type.KONG -> "kong"; else -> "skip"
             }
             sendCmd(JSONObject().put("t", "claim").put("act", act))
             claimCtx = null; claimOpen = false
@@ -1487,7 +1484,6 @@ class MahjongView @JvmOverloads constructor(
         claimOpen = false
         val pid = ctx.order[ctx.index]
         when (type) {
-            ClaimOption.Type.WIN -> { claimCtx = null; declareWin(pid, false, ctx.from) }
             ClaimOption.Type.PONG -> { Sfx.play("pong"); if (role == 1) sendSfx(JSONObject().put("n", "pong").put("female", engine.players[pid].female)); engine.applyPong(pid, engine.lastTile, ctx.from); claimCtx = null; enterDiscard(pid) }
             ClaimOption.Type.KONG -> { Sfx.play("kong"); if (role == 1) sendSfx(JSONObject().put("n", "kong").put("female", engine.players[pid].female)); engine.applyKong(pid, engine.lastTile, ctx.from, false); claimCtx = null; enterDiscard(pid) }
             else -> advanceClaim()

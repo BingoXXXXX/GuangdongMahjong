@@ -410,7 +410,6 @@ function draw(){
           x.fillStyle='#ffd75e';x.fillRect(CLAIM[0],CLAIM[1]-H*.028,BW*left,6);
           btn('碰',CLAIM[0],ys(0),BW,BH,claim.canPong?'#f0c85a':'#64706a');
           btn('杠',CLAIM[0],ys(1),BW,BH,claim.canKong?'#78aae6':'#64706a');
-          btn('胡',CLAIM[0],ys(2),BW,BH,'#e65a50');
           if(aiTimer&&!anim&&!myTurn)btn('跳过',WAIT[0],WAIT[1],BW,BH,'#969ea5');
         }
       }
@@ -426,7 +425,6 @@ function draw(){
         const ys=i=>CLAIM[1]+i*GAP;
         btn('碰',CLAIM[0],ys(0),BW,BH,claim.canPong?'#f0c85a':'#64706a');
         btn('杠',CLAIM[0],ys(1),BW,BH,claim.canKong?'#78aae6':'#64706a');
-        btn('胡',CLAIM[0],ys(2),BW,BH,'#e65a50');
         btn('跳过',CLAIM[0],ys(3),BW,BH,'#969ea5');
       }
       }
@@ -853,12 +851,7 @@ function onGuestCmd(c){
     const g=guestClaim;
     clearTimeout(guestClaimTO);guestClaim=null;guestPhase='idle';
     const act=c.act;
-    if(act==='win'){
-      const dec=winCheck(lastGuestHand.concat([g.tile]),aiMelds[1].length);
-      if(dec){demoSettle=makeSettle(dec,false,g.from,2);voice('win',false);sendSfx({n:'win',female:false});}
-      else{fakeSettle=genFakeSeat(2);voice('zhahu',false);sendSfx({n:'zhahu'});}
-      sendSnap();draw();return;
-    }
+    if(act==='win'){sendSnap();processClaimQueue(g.from,g.tile,g.qs,g.after);draw();return;}
     if(act==='pong'){guestPong(g.from,g.tile);return;}
     if(act==='kong'){guestKong(g.from,g.tile);return;}
     sendSnap();
@@ -1029,8 +1022,7 @@ cv.addEventListener('pointerup',e=>{
     if(netRole===2){
       if(inRect(p,CLAIM[0],ys(0),BW,BH)&&claim.canPong){claim=null;waitOpen=false;sendCmd({t:'claim',act:'pong'});tip='已选择碰 · 等待主机确认';draw();return;}
       if(inRect(p,CLAIM[0],ys(1),BW,BH)&&claim.canKong){claim=null;waitOpen=false;sendCmd({t:'claim',act:'kong'});tip='已选择杠 · 等待主机确认';draw();return;}
-      if(inRect(p,CLAIM[0],ys(2),BW,BH)){claim=null;waitOpen=false;sendCmd({t:'claim',act:'win'});tip='已选择胡 · 等待主机确认';draw();return;}
-      if(inRect(p,CLAIM[0],ys(3),BW,BH)){claim=null;waitOpen=false;sendCmd({t:'claim',act:'skip'});tip='已跳过 · 等待其他玩家';draw();return;}
+      if(inRect(p,CLAIM[0],ys(2),BW,BH)){claim=null;waitOpen=false;sendCmd({t:'claim',act:'skip'});tip='已跳过 · 等待其他玩家';draw();return;}
       return;
     }
     if(inRect(p,CLAIM[0],ys(0),BW,BH)&&claim.canPong){
@@ -1060,15 +1052,6 @@ cv.addEventListener('pointerup',e=>{
       scores[from]-=1;scores[0]+=1;saveScores();
       if(netRole===1){sendSfx({n:'kong',female:false});sendSnap();}
       tip='杠！'+tname(t)+' 明杠副露 · 放杠者给你1分 · 补一张牌 · 请出牌';draw();return;
-    }
-    if(inRect(p,CLAIM[0],ys(2),BW,BH)){
-      const t=claim.tile,from=claim.from;
-      claim=null;waitOpen=false;
-      aiTok++;clearTimeout(aiTO);aiTimer=null;
-      const dec=winCheck(hand.concat([t]),myMelds.length);
-      if(dec){demoSettle=makeSettle(dec,false,from);voice('win',false);if(netRole===1){sendSfx({n:'win',female:false});sendSnap();}}
-      else{fakeSettle=genFakeSeat(0);voice('zhahu',false);if(netRole===1){sendSfx({n:'zhahu'});sendSnap();}}
-      draw();return;
     }
     if(inRect(p,CLAIM[0],ys(3),BW,BH)){
       const cl=claim;
@@ -1318,21 +1301,18 @@ function aiWantPong(q,t){
 function seatOrder(f){const r=[];for(let s=1;s<4;s++)r.push((f+s)%4);return r;}
 function windOf(t){return t<27?[0,1,2,3,0,1,2,3,0][t%9]:((t<=30)?t-27:0);}
 function guestCanClaim(t){
-  if(netRole!==1||!lastGuestHand.length)return{can:false,canPong:false,canKong:false,canWin:false};
+  if(netRole!==1||!lastGuestHand.length)return{can:false,canPong:false,canKong:false};
   const c=lastGuestHand.filter(v=>v===t).length;
-  const canWin=!!winCheck(lastGuestHand.concat([t]),aiMelds[1].length);
-  return{can:canWin||c>=2,canPong:c>=2,canKong:c>=3,canWin};
+  return{can:c>=2,canPong:c>=2,canKong:c>=3};
 }
 function processClaimQueue(f,t,qs,i){
   if(demoSettle||fakeSettle||wallOut)return;
-  const hcanWin=!!winCheck(hand.concat([t]),myMelds.length);
-  const gcanWin=guestCanClaim(t).canWin;
   while(i<qs.length){
     const q=qs[i];
     if(q===f){i++;continue;}
     if(q===0){
       const hc=hand.filter(v=>v===t).length;
-      if(hc>=2||hcanWin){openAutoClaim(f,t);i++;continue;}
+      if(hc>=2){openAutoClaim(f,t);i++;continue;}
       i++;continue;
     }
     if(q===2){
@@ -1340,7 +1320,6 @@ function processClaimQueue(f,t,qs,i){
       if(g.can){openGuestClaim(f,t,qs,i+1,g);return;}
       i++;continue;
     }
-    if(hcanWin||gcanWin){i++;continue;}
     const h=aiHands[q-1];const c=h.filter(v=>v===t).length;
     if(c>=3){aiKong(q,t,f);return;}
     if(c>=2&&aiWantPong(q,t)){aiPong(q,t,f);return;}
@@ -1354,24 +1333,18 @@ function afterClaims(f){
 }
 function resolveClaims(f,t){
   if(demoSettle||fakeSettle||wallOut)return;
-  for(const q of seatOrder(f)){
-    if(q===0||q===f||q===2)continue;
-    const dec=winCheck(aiHands[q-1].concat([t]),aiMelds[q-1].length);
-    if(dec){aiWin(q,dec,f);return;}
-  }
   processClaimQueue(f,t,seatOrder(f),0);
 }
 function openAutoClaim(f,t){
   const c=hand.filter(v=>v===t).length;
-  const canW=!!winCheck(hand.concat([t]),myMelds.length);
-  claim={tile:t,canPong:c>=2,canKong:c>=3,canWin:canW,from:f,deadline:performance.now()+2600,auto:true,qs:null,after:0};
+  claim={tile:t,canPong:c>=2,canKong:c>=3,from:f,deadline:performance.now()+2600,auto:true,qs:null,after:0};
   waitOpen=false;
-  tip=AI_NAMES[f]+'打出 '+tname(t)+(canW?' —— 可胡！':c>=2?' —— 可碰/杠！':'');
+  tip=AI_NAMES[f]+'打出 '+tname(t)+' —— 可碰/杠！';
   if(netRole===1)sendSnap();
 }
 function openGuestClaim(f,t,qs,after,g){
   claim=null;waitOpen=false;
-  guestClaim={tile:t,from:f,canPong:g.canPong,canKong:g.canKong,canWin:g.canWin,deadline:performance.now()+3000,qs,after};
+  guestClaim={tile:t,from:f,canPong:g.canPong,canKong:g.canKong,deadline:performance.now()+3000,qs,after};
   guestPhase='claim';currentSeat=f;
   tip='等待'+guestName+'决策…';
   const tok=++aiTok;

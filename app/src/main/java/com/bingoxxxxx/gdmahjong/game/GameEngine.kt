@@ -91,16 +91,6 @@ class GameEngine(private val random: Random = Random.Default) {
     fun claimOptions(pid: Int, tile: Int, from: Int): List<ClaimOption> {
         val hand = players[pid].hand
         val opts = ArrayList<ClaimOption>()
-        val probe = ArrayList(hand).apply { add(tile) }
-        if (probe.size == 14 - 3 * players[pid].melds.size) {
-            val win = WinChecker.check(probe, WinContext(
-                selfDraw = false,
-                concealed = players[pid].melds.all { it.isKong && it.fromPlayer == -1 },
-                lastTile = wall.isEmpty(),
-                isDealer = players[pid].isDealer
-            ), players[pid].melds.size)
-            if (win != null) opts.add(ClaimOption(ClaimOption.Type.WIN, tile))
-        }
         if (hand.count { it == tile } >= 2 && tile != Tiles.JOKER) {
             opts.add(ClaimOption(ClaimOption.Type.PONG, tile, listOf(tile, tile)))
         }
