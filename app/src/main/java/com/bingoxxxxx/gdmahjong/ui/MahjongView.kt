@@ -877,7 +877,7 @@ class MahjongView @JvmOverloads constructor(
         for (i in start until order.size) {
             val pid = order[i]
             val opts = responses[pid] ?: emptyList()
-            if (pid != 0 && opts.isEmpty()) continue
+            if (opts.isEmpty()) continue
             if (pid == 0) {
                 claimCtx = ClaimCtx(responses, order, i, from)
                 claimOpen = false

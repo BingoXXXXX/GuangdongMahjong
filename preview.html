@@ -1312,7 +1312,11 @@ function processClaimQueue(f,t,qs,i){
   while(i<qs.length){
     const q=qs[i];
     if(q===f){i++;continue;}
-    if(q===0){defaultClaim(f,t,qs,i+1);return;}
+    if(q===0){
+      const hc=hand.filter(v=>v===t).length;
+      if(hc>=2||hcanWin){defaultClaim(f,t,qs,i+1);return;}
+      i++;continue;
+    }
     if(q===2){
       const g=guestCanClaim(t);
       if(g.can){openGuestClaim(f,t,qs,i+1,g);return;}
@@ -1341,10 +1345,11 @@ function resolveClaims(f,t){
 }
 function defaultClaim(f,t,qs,after){
   const c=hand.filter(v=>v===t).length;
-  claim={tile:t,canPong:c>=2,canKong:c>=3,from:f,deadline:performance.now()+3000,qs,after};
+  const canW=!!winCheck(hand.concat([t]),myMelds.length);
+  claim={tile:t,canPong:c>=2,canKong:c>=3,canWin:canW,from:f,deadline:performance.now()+3000,qs,after};
   waitOpen=false;
   currentSeat=f;
-  tip=AI_NAMES[f]+'打出 '+tname(t)+(c>=2?' —— 可碰/杠！':'')+' 3秒内可点「等等」处理';
+  tip=AI_NAMES[f]+'打出 '+tname(t)+(canW?' —— 可胡！':c>=2?' —— 可碰/杠！':'')+' 3秒内可点「等等」处理';
   const tok=++aiTok;
   aiTO=setTimeout(()=>{if(tok!==aiTok)return;claim=null;waitOpen=false;aiTimer=null;processClaimQueue(f,t,qs,after);if(netRole===1)sendSnap();draw();},3000);
   loopClaim();
