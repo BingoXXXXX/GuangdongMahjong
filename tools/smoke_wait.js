@@ -81,7 +81,7 @@ function advance(ms) {
   fakeNow = end;
 }
 
-function setup(pongableByAI) {
+function setup(pongableByAI, myPair) {
   S.exitNet();
   timers.clear();
   S.diceAnim = null;
@@ -89,18 +89,18 @@ function setup(pongableByAI) {
   S.dealRound();
   const no4 = [0,1,2,3,5,6,7,8,9,10,11,12,13];
   for (let i = 0; i < 3; i++) S.aiHands[i] = pongableByAI ? no4.slice() : [4,4,4,...no4.slice(0,10)];
-  S.hand = [4,4,5,6,7,8,9,10,11,12,13,14,15];
+  S.hand = myPair ? [4,4,5,6,7,8,9,10,11,12,13,14,15] : [5,6,7,8,9,10,11,12,13,14,15,16,17];
   S.rivers = [[],[],[],[4]];
   S.myTurn = false; S.claim = null; S.waitOpen = false;
 }
 
 console.log('场景1: 上家打出可碰牌, 等等按钮出现并可点碰');
-setup(true);
+setup(true, true);
 S.resolveClaims(3, 4);
-ok(S.claim && S.claim.auto === true && S.claim.tile === 4, 'auto claim 出现 tile=4');
-ok(!S.waitOpen, 'waitOpen 未打开');
+ok(S.claim && S.claim.auto && S.claim.blocking === true && S.claim.tile === 4, '阻塞claim出现 tile=4');
+ok(!S.myTurn, '游戏暂停等决定');
 advance(500);
-ok(S.claim && !S.waitOpen, '500ms 后等等按钮仍在(未过期)');
+ok(S.claim && !S.waitOpen, '500ms 后等等按钮仍在');
 click(WAIT[0] + BW / 2, WAIT[1] + BH / 2);
 ok(S.waitOpen === true, '点等等 -> waitOpen=true');
 click(CLAIM[0] + BW / 2, CLAIM[1] + BH / 2);
@@ -108,18 +108,18 @@ ok(S.claim === null && S.myMelds.length === 1 && S.myMelds[0].t === 4, '点碰 -
 ok(S.rivers[3].length === 0, '河顶牌被碰走');
 ok(S.myTurn === true && S.hand.length === 11, '碰后11张待出牌');
 
-console.log('场景2: 上家打出可碰牌, 不点等等 -> 4.5秒后自动继续(轮到我摸牌)');
-setup(true);
+console.log('场景2: 可碰但不点 -> 3秒后自动继续');
+setup(true, true);
 S.resolveClaims(3, 4);
-ok(S.claim && S.claim.auto, 'claim 出现');
+ok(S.claim && S.claim.blocking, 'claim 出现');
 advance(1000);
 ok(S.claim && !S.myTurn, '1秒时仍在等等窗口');
-advance(3700);
-ok(!S.claim, '4.5秒后 claim 自动清除');
+advance(2200);
+ok(!S.claim, '3秒后 claim 自动清除');
 ok(S.myTurn === true && S.hand.length === 14, '自动继续: 轮到我摸牌(14张)');
 
 console.log('场景3: 点等等后不选 -> 3秒兜底自动跳过并继续');
-setup(true);
+setup(true, true);
 S.resolveClaims(3, 4);
 click(WAIT[0] + BW / 2, WAIT[1] + BH / 2);
 ok(S.waitOpen, '等等已点开');
@@ -127,20 +127,41 @@ advance(3100);
 ok(!S.claim && !S.waitOpen, '3秒后自动跳过');
 ok(S.myTurn === true && S.hand.length === 14, '跳过后轮到我摸牌');
 
-console.log('场景4: 我不碰但AI可碰 -> 4.5秒后AI碰走');
-setup(false);
+console.log('场景4: 我不碰但AI可碰 -> 超时后AI碰走');
+setup(false, true);
 S.resolveClaims(3, 4);
-advance(4700);
+advance(3200);
 ok(!S.claim, 'claim 清除');
 const aiPonged = S.aiMelds.some(m => m.length && m[0].t === 4) || S.rivers[3].length === 0 && S.aiMelds.some(m => m.length);
 ok(aiPonged, 'AI 碰走了该牌(队列续走)');
 
-console.log('场景5: 摸牌阶段无残留 claim(少牌回归)');
-setup(true);
+console.log('场景5: 任何出牌都开等等(我无对子, 非阻塞不暂停)');
+setup(true, false);
 S.resolveClaims(3, 4);
-S.playerDraws();
-ok(!S.claim, 'playerDraws 清 claim');
-ok(S.hand.length === 14, '手牌14张不炸');
+ok(S.claim && S.claim.blocking === false && S.claim.canPong === false, '非阻塞claim出现(无对子也开窗)');
+ok(S.myTurn && S.hand.length === 14, '游戏不暂停: 已轮到我摸牌');
+click(WAIT[0] + BW / 2, WAIT[1] + BH / 2);
+ok(S.waitOpen, '无对子照样可以点等等');
+click(CLAIM[0] + BW / 2, CLAIM[1] + 3 * GAP + BH / 2);
+ok(!S.claim && !S.waitOpen && S.myTurn, '跳过关闭, 游戏不受影响');
+S.doDiscard(0);
+advance(400);
+ok(S.hand.length === 13 && !S.claim, '出牌正常且claim已清');
+
+console.log('场景6: 非阻塞claim不挡出牌');
+setup(true, false);
+S.resolveClaims(3, 4);
+ok(S.claim && S.myTurn, 'claim挂着+轮到我');
+S.doDiscard(0);
+advance(400);
+ok(!S.claim && S.hand.length === 13, '出牌即清claim');
+
+console.log('场景7: 对家出牌也可开等等(f=2)');
+setup(true, true);
+S.resolveClaims(2, 4);
+ok(S.claim && S.claim.blocking && S.claim.from === 2, 'f=2阻塞claim');
+advance(3200);
+ok((!S.claim || S.claim.from !== 2) && (S.myTurn || S.aiTimer || S.claim), 'f=2窗口关闭且游戏续走');
 
 console.log(`\nSMOKE ${fail === 0 ? 'PASS' : 'FAIL'}: ${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);
