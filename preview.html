@@ -403,7 +403,7 @@ function draw(){
     if(claim){
       if(claim.auto&&(performance.now()>claim.deadline||!rivers[claim.from]||rivers[claim.from][rivers[claim.from].length-1]!==claim.tile)){claim=null;waitOpen=false;}
       if(claim&&!waitOpen){
-        const left=Math.max(0,Math.min(1,(claim.deadline-performance.now())/(claim.auto?2600:3000)));
+        const left=Math.max(0,Math.min(1,(claim.deadline-performance.now())/(claim.auto?4500:3000)));
         x.fillStyle='rgba(0,0,0,.4)';x.fillRect(WAIT[0],WAIT[1]-H*.028,BW,6);
         x.fillStyle='#ffd75e';x.fillRect(WAIT[0],WAIT[1]-H*.028,BW*left,6);
         btn('等等',WAIT[0],WAIT[1],BW,BH,'#eb6446');
@@ -1334,12 +1334,12 @@ function resolveClaims(f,t){
 }
 function openAutoClaim(f,t,qs,after){
   const c=hand.filter(v=>v===t).length;
-  claim={tile:t,canPong:c>=2,canKong:c>=3,from:f,deadline:performance.now()+2600,auto:true,qs:qs,after:after};
+  claim={tile:t,canPong:c>=2,canKong:c>=3,from:f,deadline:performance.now()+4500,auto:true,qs:qs,after:after};
   waitOpen=false;
   tip=AI_NAMES[f]+'打出 '+tname(t)+' —— 可碰/杠！';
   aiTok++;clearTimeout(aiTO);
   const tok=aiTok;
-  aiTO=setTimeout(()=>{if(tok!==aiTok)return;claim=null;waitOpen=false;processClaimQueue(f,t,qs,after);draw();},2600);
+  aiTO=setTimeout(()=>{if(tok!==aiTok)return;claim=null;waitOpen=false;processClaimQueue(f,t,qs,after);draw();},4500);
   if(netRole===1)sendSnap();
 }
 function openGuestClaim(f,t,qs,after,g){

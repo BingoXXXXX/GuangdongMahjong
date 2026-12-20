@@ -108,14 +108,14 @@ ok(S.claim === null && S.myMelds.length === 1 && S.myMelds[0].t === 4, '点碰 -
 ok(S.rivers[3].length === 0, '河顶牌被碰走');
 ok(S.myTurn === true && S.hand.length === 11, '碰后11张待出牌');
 
-console.log('场景2: 上家打出可碰牌, 不点等等 -> 2.6秒后自动继续(轮到我摸牌)');
+console.log('场景2: 上家打出可碰牌, 不点等等 -> 4.5秒后自动继续(轮到我摸牌)');
 setup(true);
 S.resolveClaims(3, 4);
 ok(S.claim && S.claim.auto, 'claim 出现');
 advance(1000);
 ok(S.claim && !S.myTurn, '1秒时仍在等等窗口');
-advance(1700);
-ok(!S.claim, '2.6秒后 claim 自动清除');
+advance(3700);
+ok(!S.claim, '4.5秒后 claim 自动清除');
 ok(S.myTurn === true && S.hand.length === 14, '自动继续: 轮到我摸牌(14张)');
 
 console.log('场景3: 点等等后不选 -> 3秒兜底自动跳过并继续');
@@ -127,10 +127,10 @@ advance(3100);
 ok(!S.claim && !S.waitOpen, '3秒后自动跳过');
 ok(S.myTurn === true && S.hand.length === 14, '跳过后轮到我摸牌');
 
-console.log('场景4: 我不碰但AI可碰 -> 2.6秒后AI碰走');
+console.log('场景4: 我不碰但AI可碰 -> 4.5秒后AI碰走');
 setup(false);
 S.resolveClaims(3, 4);
-advance(2700);
+advance(4700);
 ok(!S.claim, 'claim 清除');
 const aiPonged = S.aiMelds.some(m => m.length && m[0].t === 4) || S.rivers[3].length === 0 && S.aiMelds.some(m => m.length);
 ok(aiPonged, 'AI 碰走了该牌(队列续走)');
