@@ -1,15 +1,120 @@
 package com.bingoxxxxx.gdmahjong
+
+import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.view.WindowManager
-import android.app.Activity
+import android.widget.EditText
+import android.widget.Toast
+import com.bingoxxxxx.gdmahjong.game.Cloud
 import com.bingoxxxxx.gdmahjong.ui.MahjongView
+
 class MainActivity : Activity() {
+    private var lobbyNet = true
+    private var roomCode: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setFlags(
             WindowManager.LayoutParams.FLAG_FULLSCREEN,
             WindowManager.LayoutParams.FLAG_FULLSCREEN
         )
-        setContentView(MahjongView(this))
+        showLobby()
+    }
+
+    private fun showLobby() {
+        lobbyNet = true
+        val opts = arrayOf("单机对战", "创建房间", "加入房间")
+        AlertDialog.Builder(this)
+            .setTitle("广东麻将 · 红中癞子")
+            .setItems(opts) { _, i ->
+                when (i) {
+                    0 -> startView(0, null)
+                    1 -> createRoom()
+                    2 -> joinRoom()
+                }
+            }
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun startView(role: Int, code: String?) {
+        lobbyNet = false
+        setContentView(MahjongView(this, role = role, roomCode = code))
+    }
+
+    private fun createRoom() {
+        val code = (1000..9999).random().toString()
+        Cloud.createRoom(code) { ok ->
+            runOnUiThread {
+                if (!lobbyNet) return@runOnUiThread
+                if (ok) {
+                    roomCode = code
+                    waitForGuest(code)
+                } else {
+                    Toast.makeText(this, "创建失败 · 请检查网络", Toast.LENGTH_SHORT).show()
+                    showLobby()
+                }
+            }
+        }
+    }
+
+    private fun waitForGuest(code: String) {
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("房间码 $code")
+            .setMessage("等待好友加入…")
+            .setCancelable(false)
+            .setNegativeButton("取消") { _, _ ->
+                roomCode?.let { Cloud.deleteRoom(it) }
+                roomCode = null
+                showLobby()
+            }
+            .create()
+        dlg.show()
+        pollGuest(code, dlg)
+    }
+
+    private fun pollGuest(code: String, dlg: AlertDialog) {
+        Cloud.selectRoom(code, "guest_seen") { _, row ->
+            runOnUiThread {
+                if (!lobbyNet || roomCode != code) return@runOnUiThread
+                if (row != null && !row.isNull("guest_seen")) {
+                    dlg.dismiss()
+                    startView(1, code)
+                } else {
+                    dlg.window?.decorView?.postDelayed({ if (lobbyNet && roomCode == code) pollGuest(code, dlg) }, 1500)
+                }
+            }
+        }
+    }
+
+    private fun joinRoom() {
+        val input = EditText(this)
+        input.hint = "输入4位房间码"
+        AlertDialog.Builder(this)
+            .setTitle("加入房间")
+            .setView(input)
+            .setPositiveButton("加入") { _, _ ->
+                val code = input.text.toString().trim()
+                if (code.length == 4) verifyRoom(code) else showLobby()
+            }
+            .setNegativeButton("取消") { _, _ -> showLobby() }
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun verifyRoom(code: String) {
+        Cloud.selectRoom(code, "code") { _, row ->
+            runOnUiThread {
+                if (!lobbyNet) return@runOnUiThread
+                if (row != null) {
+                    Cloud.rpc("mj_ping_host", JSONObject().put("p_code", code)) { _, _ -> }
+                    startView(2, code)
+                } else {
+                    Toast.makeText(this, "房间不存在", Toast.LENGTH_SHORT).show()
+                    showLobby()
+                }
+            }
+        }
     }
 }

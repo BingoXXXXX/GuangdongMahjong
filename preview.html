@@ -870,7 +870,7 @@ function aiActWithHand(p){
     voice('kong',p===2);
     tip=AI_NAMES[p]+'补杠了 '+tname(um.t);
     draw();
-    aiSchedule(p,1200,()=>aiActWithHand(p));
+    aiSchedule(p,800+Math.random()*1500,()=>aiActWithHand(p));
     return;
   }
   const k4=concealedKongAI(p);
@@ -885,7 +885,7 @@ function aiActWithHand(p){
     voice('kong',p===2);
     tip=AI_NAMES[p]+'暗杠了 '+tname(k4);
     draw();
-    aiSchedule(p,1200,()=>aiActWithHand(p));
+    aiSchedule(p,800+Math.random()*1500,()=>aiActWithHand(p));
     return;
   }
   aiDoDiscard(p);
@@ -952,7 +952,7 @@ function aiPong(q,t,f){
   voice('pong',q===2);
   tip=AI_NAMES[q]+'碰了 '+tname(t);
   draw();
-  aiSchedule(q,1200,()=>aiDoDiscard(q));
+  aiSchedule(q,800+Math.random()*1500,()=>aiDoDiscard(q));
 }
 function aiKong(q,t,f){
   rivers[f].pop();
@@ -966,7 +966,7 @@ function aiKong(q,t,f){
   voice('kong',q===2);
   tip=AI_NAMES[q]+'杠了 '+tname(t);
   draw();
-  aiSchedule(q,1200,()=>aiActWithHand(q));
+  aiSchedule(q,800+Math.random()*1500,()=>aiActWithHand(q));
 }
 function aiWin(q,dec,from){
   aiTok++;clearTimeout(aiTO);aiTimer=null;claim=null;waitOpen=false;

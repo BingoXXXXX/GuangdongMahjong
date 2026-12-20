@@ -8,13 +8,16 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import com.bingoxxxxx.gdmahjong.game.*
+import org.json.JSONArray
+import org.json.JSONObject
 class MahjongView @JvmOverloads constructor(
-    context: Context, attrs: AttributeSet? = null
+    context: Context, attrs: AttributeSet? = null,
+    val role: Int = 0, val roomCode: String? = null
 ) : View(context, attrs) {
     private enum class Screen { MENU, PLAYING, ROUND_OVER }
     private var screen = Screen.MENU
     private var difficulty = MahjongAI.Difficulty.NORMAL
-    private val engine = GameEngine()
+    private var engine = GameEngine()
     private var ai = MahjongAI(difficulty)
     private val handler = Handler(Looper.getMainLooper())
     private var roundNo = 1
@@ -35,9 +38,31 @@ class MahjongView @JvmOverloads constructor(
     private var roundGen = 0           
     private val claimTimeout = Runnable {
         val ctx = claimCtx ?: return@Runnable
+        if (role == 2) {
+            handler.removeCallbacks(claimTimeout)
+            claimCtx = null; claimOpen = false
+            sendCmd(JSONObject().put("t", "claim").put("act", "skip"))
+            message = "超时自动跳过"
+            invalidate()
+            return@Runnable
+        }
         claimCtx = null
         claimOpen = false
         message = "超时自动跳过"
+        resolveResponses(ctx.responses, ctx.order, ctx.index + 1, ctx.from, skipDelay = false)
+    }
+    private var netActive = false
+    private var lastVer = -1L
+    private var guestJoined = false
+    private var guestName = "对方"
+    private var guestPollFails = 0
+    private var guestFirstHi = true
+    private var snapDifficulty = "NORMAL"
+    private var remoteClaimCtx: ClaimCtx? = null
+    private val remoteClaimTimeout = Runnable {
+        val ctx = remoteClaimCtx ?: return@Runnable
+        remoteClaimCtx = null
+        message = "$guestName 超时跳过"
         resolveResponses(ctx.responses, ctx.order, ctx.index + 1, ctx.from, skipDelay = false)
     }
     private class DiscardAnim(
@@ -113,7 +138,7 @@ class MahjongView @JvmOverloads constructor(
     private fun drawTable(canvas: Canvas, w: Float, h: Float) {
         smallText.textSize = h * 0.035f
         smallText.color = Color.WHITE
-        canvas.drawText("第 $roundNo 局   难度:${difficulty.name}   庄家:${seatName(engine.dealer)}   余牌:${engine.wall.size}   积分:${fmt(engine.players[0].score)}", w * 0.02f, h * 0.045f, smallText)
+        canvas.drawText("第 $roundNo 局   难度:${if (role == 2) "联机对战" else difficulty.name}   庄家:${seatName(engine.dealer)}   余牌:${engine.wall.size}   积分:${fmt(engine.players[0].score)}", w * 0.02f, h * 0.045f, smallText)
         textPaint.textSize = h * 0.032f
         textPaint.color = Color.rgb(255, 230, 150)
         canvas.drawText(message, w / 2, h * 0.095f, textPaint)
@@ -422,6 +447,15 @@ class MahjongView @JvmOverloads constructor(
         textPaint.textSize = h * 0.034f
         textPaint.color = Color.rgb(200, 235, 210)
         canvas.drawText(engine.players.joinToString("   ") { "${it.name} ${fmt(it.score)}" }, cx, h * 0.195f, textPaint)
+        if (role == 2) {
+            btnPaint.color = Color.rgb(120, 130, 170)
+            drawButton(canvas, "出牌记录", cx - bw / 2, h * 0.40f, bw, h * 0.075f)
+            buttons.add("出牌记录" to Rect((cx - bw / 2).toInt(), (h * 0.40f).toInt(), (cx + bw / 2).toInt(), (h * 0.475f).toInt()))
+            textPaint.textSize = h * 0.026f
+            textPaint.color = Color.rgb(159, 196, 174)
+            canvas.drawText("联机模式 · 难度/马分由房主控制", cx, h * 0.56f, textPaint)
+            return
+        }
         textPaint.textSize = h * 0.030f
         textPaint.color = Color.rgb(255, 224, 130)
         canvas.drawText("难度", cx, h * 0.27f, textPaint)
@@ -663,12 +697,15 @@ class MahjongView @JvmOverloads constructor(
         ai = MahjongAI(level)
         roundNo = 1
         engine.players.forEach { it.score = 200.0 }
+        if (role != 0) startNet()
         startRound()
     }
     private fun startRound() {
         roundGen++
         val g = roundGen
         handler.removeCallbacks(claimTimeout)
+        handler.removeCallbacks(remoteClaimTimeout)
+        remoteClaimCtx = null
         aiPending?.let { handler.removeCallbacks(it) }
         aiPending = null
         aiThinkUntil = 0; aiThinkPid = -1
@@ -682,6 +719,7 @@ class MahjongView @JvmOverloads constructor(
         dragIdx = -1
         newTileIdx = if (engine.dealer == 0) engine.players[0].hand.size - 1 else -1
         message = "第 $roundNo 局开始"
+        if (role == 1) sendSnap()
         invalidate()
         handler.postDelayed({ if (g == roundGen) enterDiscard(engine.current) }, 300)
     }
@@ -691,6 +729,12 @@ class MahjongView @JvmOverloads constructor(
         engine.current = pid
         engine.phase = GameEngine.Phase.DISCARD
         message = if (pid == 0) "轮到你出牌" else "${engine.players[pid].name} 思考中…"
+        if (role == 1 && pid == 2) {
+            message = "等待 $guestName 出牌…"
+            sendSnap()
+            invalidate()
+            return
+        }
         invalidate()
         if (pid != 0 && !immediate) {
             val g = roundGen
@@ -705,6 +749,7 @@ class MahjongView @JvmOverloads constructor(
             aiThinkUntil = 0; aiThinkPid = -1
             aiTurn(pid)
         }
+        if (role == 1) sendSnap()
     }
     private fun aiTurn(pid: Int) {
         aiThinkUntil = 0; aiThinkPid = -1
@@ -724,8 +769,9 @@ class MahjongView @JvmOverloads constructor(
         onDiscard(pid, tile)
     }
     private fun onDiscard(pid: Int, tile: Int, fromIdx: Int = -1) {
-        if (discardAnim != null) return   
+        if (discardAnim != null) return
         Sfx.play("clack")
+        if (role == 1) sendSfx(JSONObject().put("n", "tile").put("tile", tile).put("female", engine.players[pid].female))
         val g0 = roundGen
         val voiceWait = 180L + (Sfx.quietUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
         handler.postDelayed({ if (g0 == roundGen && screen == Screen.PLAYING) Sfx.tileName(tile, engine.players[pid].female) }, voiceWait)
@@ -752,9 +798,19 @@ class MahjongView @JvmOverloads constructor(
     private fun completeDiscard(pid: Int, tile: Int) {
         discardAnim = null
         if (screen != Screen.PLAYING) return
+        if (role == 2 && pid == 0) {
+            val hand = engine.players[0].hand
+            val hi = hand.indexOf(tile)
+            if (hi >= 0) hand.removeAt(hi)
+            sendCmd(JSONObject().put("t", "discard").put("tile", tile))
+            message = "已打出 · 等待其他玩家…"
+            invalidate()
+            return
+        }
         val responses = engine.discard(pid, tile)
         val order = listOf((pid + 1) % 4, (pid + 2) % 4, (pid + 3) % 4)
         resolveResponses(responses, order, 0, pid)
+        if (role == 1) sendSnap()
     }
     private fun resolveResponses(responses: Map<Int, List<ClaimOption>>, order: List<Int>, start: Int, from: Int, skipDelay: Boolean = false) {
         for (i in start until order.size) {
@@ -768,7 +824,17 @@ class MahjongView @JvmOverloads constructor(
                 message = "有人出牌 · 3秒内点「等等」选择碰/杠/胡"
                 handler.removeCallbacks(claimTimeout)
                 handler.postDelayed(claimTimeout, 3000)
+                if (role == 1) sendSnap()
                 invalidate()
+                return
+            }
+            if (pid == 2 && role == 1) {
+                remoteClaimCtx = ClaimCtx(responses, order, i, from)
+                claimDeadline = SystemClock.elapsedRealtime() + 3400
+                message = "$guestName 选择碰/杠/胡中…"
+                handler.removeCallbacks(remoteClaimTimeout)
+                handler.postDelayed(remoteClaimTimeout, 3400)
+                sendSnap()
                 return
             }
             val win = opts.find { it.type == ClaimOption.Type.WIN }
@@ -780,11 +846,13 @@ class MahjongView @JvmOverloads constructor(
             val kong = opts.find { it.type == ClaimOption.Type.KONG }
             if (kong != null && ai.wantClaim(ClaimOption.Type.KONG, engine.lastTile, engine.players[pid].hand, engine.players[pid].melds)) {
                 Sfx.voice("kong", engine.players[pid].female)
+                if (role == 1) sendSfx(JSONObject().put("n", "kong").put("female", engine.players[pid].female))
                 engine.applyKong(pid, engine.lastTile, from, false); enterDiscard(pid); return
             }
             val pong = opts.find { it.type == ClaimOption.Type.PONG }
             if (pong != null && ai.wantClaim(ClaimOption.Type.PONG, engine.lastTile, engine.players[pid].hand, engine.players[pid].melds)) {
                 Sfx.voice("pong", engine.players[pid].female)
+                if (role == 1) sendSfx(JSONObject().put("n", "pong").put("female", engine.players[pid].female))
                 engine.applyPong(pid, engine.lastTile, from); enterDiscard(pid); return
             }
         }
@@ -798,7 +866,9 @@ class MahjongView @JvmOverloads constructor(
             settleDetail = null
             lastFans = emptyList()
             Sfx.play("liuju")
+            if (role == 1) sendSfx(JSONObject().put("n", "liuju"))
             screen = Screen.ROUND_OVER
+            if (role == 1) sendSnap()
             invalidate()
             return
         }
@@ -807,6 +877,7 @@ class MahjongView @JvmOverloads constructor(
     }
     private fun finishRound(winner: Int, result: WinResult, loser: Int) {
         Sfx.voice(if (result.context.selfDraw) "zimo" else "win", engine.players[winner].female)
+        if (role == 1) sendSfx(JSONObject().put("n", if (result.context.selfDraw) "zimo" else "win").put("female", engine.players[winner].female))
         val detail = engine.settle(winner, result, loser)
         settleDetail = detail
         lastFans = result.fans
@@ -816,6 +887,7 @@ class MahjongView @JvmOverloads constructor(
         message = resultText
         screen = Screen.ROUND_OVER
         selectedIdx = -1
+        if (role == 1) sendSnap()
         invalidate()
     }
     private var touchDownX = 0f
@@ -900,8 +972,19 @@ class MahjongView @JvmOverloads constructor(
             "简单" -> startGame(MahjongAI.Difficulty.EASY)
             "普通" -> startGame(MahjongAI.Difficulty.NORMAL)
             "困难" -> startGame(MahjongAI.Difficulty.HARD)
-            "下一局" -> { roundNo++; startRound() }
-            "返回菜单" -> { screen = Screen.MENU; invalidate() }
+            "下一局" -> {
+                if (role == 2) {
+                    sendCmd(JSONObject().put("t", "restart"))
+                    message = "等待主机开下一局…"
+                    invalidate()
+                } else { roundNo++; startRound() }
+            }
+            "返回菜单" -> {
+                if (role == 1 && roomCode != null) Cloud.deleteRoom(roomCode!!)
+                netActive = false
+                screen = Screen.MENU
+                invalidate()
+            }
             "等等" -> {
                 if (claimCtx != null) {
                     handler.removeCallbacks(claimTimeout)   
@@ -913,6 +996,12 @@ class MahjongView @JvmOverloads constructor(
             "跳过" -> {
                 if (claimCtx != null) {
                     advanceClaim()
+                } else if (role == 2) {
+                    if (aiThinkPid >= 0) {
+                        sendCmd(JSONObject().put("t", "skipai"))
+                        aiThinkUntil = 0; aiThinkPid = -1
+                        invalidate()
+                    }
                 } else {
                     val pend = aiPending
                     val pid = aiThinkPid
@@ -927,23 +1016,40 @@ class MahjongView @JvmOverloads constructor(
                     }
                 }
             }
-            "自摸" -> declareWin(0, true, -1)
+            "自摸" -> {
+                if (role == 2) sendCmd(JSONObject().put("t", "selfwin"))
+                else declareWin(0, true, -1)
+            }
             "补杠" -> {
-                val added = engine.addedKongOptions(0)
-                if (added.isNotEmpty()) {
-                    Sfx.voice("kong", false)
-                    engine.applyAddedKong(0, added[0].first)
-                    newTileIdx = engine.players[0].hand.size - 1
-                    message = "补杠！${Tiles.name(added[0].first)} 碰变明杠 · 每家付1分 · 补一张牌"
-                    enterDiscard(0)
+                if (role == 2) {
+                    sendCmd(JSONObject().put("t", "addkong"))
+                    message = "补杠请求已发送"
+                    invalidate()
+                } else {
+                    val added = engine.addedKongOptions(0)
+                    if (added.isNotEmpty()) {
+                        Sfx.voice("kong", false)
+                        if (role == 1) sendSfx(JSONObject().put("n", "kong").put("female", false))
+                        engine.applyAddedKong(0, added[0].first)
+                        newTileIdx = engine.players[0].hand.size - 1
+                        message = "补杠！${Tiles.name(added[0].first)} 碰变明杠 · 每家付1分 · 补一张牌"
+                        enterDiscard(0)
+                    }
                 }
             }
             "暗杠" -> {
-                val k = engine.concealedKongOptions(0)
-                if (k.isNotEmpty()) {
-                    engine.applyConcealedKong(0, k[0])
-                    newTileIdx = engine.players[0].hand.size - 1
-                    enterDiscard(0)
+                if (role == 2) {
+                    sendCmd(JSONObject().put("t", "hiddenkong"))
+                    message = "暗杠请求已发送"
+                    invalidate()
+                } else {
+                    val k = engine.concealedKongOptions(0)
+                    if (k.isNotEmpty()) {
+                        if (role == 1) sendSfx(JSONObject().put("n", "kong").put("female", false))
+                        engine.applyConcealedKong(0, k[0])
+                        newTileIdx = engine.players[0].hand.size - 1
+                        enterDiscard(0)
+                    }
                 }
             }
             "碰" -> doClaim(ClaimOption.Type.PONG)
@@ -988,6 +1094,7 @@ class MahjongView @JvmOverloads constructor(
         }
         if (result == null) {
             Sfx.voice("zhahu", engine.players[pid].female)
+            if (role == 1) sendSfx(JSONObject().put("n", "zhahu").put("female", engine.players[pid].female))
             val d = engine.falseWin(pid)
             settleDetail = d
             lastFans = emptyList()
@@ -995,32 +1102,347 @@ class MahjongView @JvmOverloads constructor(
             message = resultText
             screen = Screen.ROUND_OVER
             selectedIdx = -1
+            if (role == 1) sendSnap()
             invalidate()
             return
         }
         finishRound(pid, result, if (selfDraw) -1 else from)
     }
+    private fun startNet() {
+        if (netActive || roomCode == null) return
+        netActive = true
+        Thread {
+            var toggle = 0
+            while (netActive) {
+                if (role == 1) {
+                    Cloud.rpc("mj_take_cmds", JSONObject().put("p_code", roomCode!!)) { ok, v ->
+                        post {
+                            if (!netActive) return@post
+                            if (!ok || v == null) return@post
+                            val o = v as? JSONObject ?: return@post
+                            if (o.optBoolean("guest_alive", false) && !guestJoined) {
+                                guestJoined = true
+                                message = "$guestName 已加入对局"
+                            }
+                            o.optString("guest_name").takeIf { it.isNotEmpty() }?.let {
+                                if (it != guestName) { guestName = it; engine.players[2].name = it }
+                            }
+                            val cmds = o.optJSONArray("cmds") ?: return@post
+                            var changed = false
+                            for (k in 0 until cmds.length()) {
+                                val c = cmds.optJSONObject(k) ?: continue
+                                when (c.optString("t")) {
+                                    "hi" -> { guestJoined = true; changed = true }
+                                    "ping" -> {}
+                                    else -> onGuestCmd(c)
+                                }
+                            }
+                            if (changed) sendSnap()
+                            invalidate()
+                        }
+                    }
+                    Thread.sleep(500)
+                } else {
+                    if (guestFirstHi) {
+                        sendCmd(JSONObject().put("t", "hi"))
+                        guestFirstHi = false
+                    }
+                    Cloud.rpc("mj_take_sfx", JSONObject().put("p_code", roomCode!!)) { ok, v ->
+                        post {
+                            if (!netActive) return@post
+                            val o = v as? JSONObject ?: return@post
+                            val evts = o.optJSONArray("cmds") ?: return@post
+                            for (k in 0 until evts.length()) {
+                                val evt = evts.optJSONObject(k) ?: continue
+                                when (evt.optString("n")) {
+                                    "tile" -> {
+                                        Sfx.play("clack")
+                                        handler.postDelayed({ if (netActive) Sfx.tileName(evt.optInt("tile"), evt.optBoolean("female")) }, 180)
+                                    }
+                                    "liuju" -> Sfx.play("liuju")
+                                    else -> Sfx.voice(evt.optString("n"), evt.optBoolean("female"))
+                                }
+                            }
+                        }
+                    }
+                    Cloud.selectRoom(roomCode!!, "state,ver") { ok, row ->
+                        post {
+                            if (!netActive) return@post
+                            if (!ok) {
+                                guestPollFails++
+                                if (guestPollFails > 3) { message = "连接中断，重试中…"; invalidate() }
+                                return@post
+                            }
+                            guestPollFails = 0
+                            if (row == null) { message = "房间不存在或已解散"; invalidate(); return@post }
+                            val ver = row.optLong("ver", -1)
+                            if (ver != lastVer) {
+                                lastVer = ver
+                                applySnap(row.optJSONObject("state") ?: return@post)
+                            }
+                        }
+                    }
+                    Thread.sleep(if (toggle++ % 3 == 0) 300 else 600)
+                }
+            }
+        }.start()
+    }
+    private fun onGuestCmd(c: JSONObject) {
+        if (screen == Screen.MENU) return
+        when (c.optString("t")) {
+            "discard" -> {
+                if (screen == Screen.PLAYING && engine.current == 2 && engine.phase == GameEngine.Phase.DISCARD) {
+                    val t = c.optInt("tile", -1)
+                    if (t >= 0 && engine.players[2].hand.contains(t)) onDiscard(2, t)
+                }
+            }
+            "claim" -> {
+                val ctx = remoteClaimCtx ?: return
+                handler.removeCallbacks(remoteClaimTimeout)
+                remoteClaimCtx = null
+                when (c.optString("act")) {
+                    "win" -> declareWin(2, false, ctx.from)
+                    "pong" -> {
+                        Sfx.voice("pong", engine.players[2].female)
+                        sendSfx(JSONObject().put("n", "pong").put("female", engine.players[2].female))
+                        engine.applyPong(2, engine.lastTile, ctx.from)
+                        enterDiscard(2)
+                    }
+                    "kong" -> {
+                        Sfx.voice("kong", engine.players[2].female)
+                        sendSfx(JSONObject().put("n", "kong").put("female", engine.players[2].female))
+                        engine.applyKong(2, engine.lastTile, ctx.from, false)
+                        enterDiscard(2)
+                    }
+                    else -> resolveResponses(ctx.responses, ctx.order, ctx.index + 1, ctx.from, skipDelay = false)
+                }
+            }
+            "selfwin" -> if (screen == Screen.PLAYING && engine.current == 2 && engine.phase == GameEngine.Phase.DISCARD) declareWin(2, true, -1)
+            "addkong" -> if (screen == Screen.PLAYING && engine.current == 2 && engine.phase == GameEngine.Phase.DISCARD) {
+                val a = engine.addedKongOptions(2)
+                if (a.isNotEmpty()) {
+                    Sfx.voice("kong", engine.players[2].female)
+                    sendSfx(JSONObject().put("n", "kong").put("female", engine.players[2].female))
+                    engine.applyAddedKong(2, a[0].first)
+                    message = "$guestName 补杠了 ${Tiles.name(a[0].first)}"
+                    enterDiscard(2)
+                }
+            }
+            "hiddenkong" -> if (screen == Screen.PLAYING && engine.current == 2 && engine.phase == GameEngine.Phase.DISCARD) {
+                val k = engine.concealedKongOptions(2)
+                if (k.isNotEmpty()) {
+                    Sfx.voice("kong", engine.players[2].female)
+                    sendSfx(JSONObject().put("n", "kong").put("female", engine.players[2].female))
+                    engine.applyConcealedKong(2, k[0])
+                    message = "$guestName 暗杠了 ${Tiles.name(k[0])}"
+                    enterDiscard(2)
+                }
+            }
+            "restart" -> if (screen == Screen.ROUND_OVER) { roundNo++; startRound() }
+            "skipai" -> {
+                val pend = aiPending
+                val pid = aiThinkPid
+                if (pend != null && pid >= 0) {
+                    handler.removeCallbacks(pend)
+                    aiPending = null
+                    aiBarGhostPid = pid
+                    aiBarGhostUntil = aiThinkUntil
+                    aiBarGhostDur = aiThinkDur
+                    aiThinkUntil = 0; aiThinkPid = -1
+                    aiTurn(pid)
+                }
+            }
+        }
+    }
+    private fun sendSnap() {
+        if (role != 1 || roomCode == null || !netActive) return
+        val o = JSONObject()
+        o.put("round", roundNo)
+        o.put("hand", JSONArray(engine.players[2].hand))
+        o.put("isNew", engine.current == 2 && engine.pendingDraw >= 0)
+        val meldsO = JSONObject(); val riversO = JSONObject(); val cntsO = JSONObject()
+        for (s in 0..3) {
+            val p = engine.players[s]
+            val ms = JSONArray()
+            for (m in p.melds) ms.put(JSONObject().put("t", m.tile).put("k", m.isKong))
+            meldsO.put(s.toString(), ms)
+            riversO.put(s.toString(), JSONArray(p.discards))
+            if (s != 2) cntsO.put(s.toString(), p.hand.size)
+        }
+        o.put("melds", meldsO); o.put("rivers", riversO); o.put("cnts", cntsO)
+        o.put("scores", JSONArray(List(4) { engine.players[it].score }))
+        o.put("horsePts", engine.horsePts)
+        o.put("dealer", engine.dealer); o.put("current", engine.current)
+        o.put("deck", engine.wall.size)
+        o.put("names", JSONArray(List(4) { engine.players[it].name }))
+        o.put("female", JSONArray(List(4) { engine.players[it].female }))
+        o.put("lastDiscard", engine.lastTile)
+        val rc = remoteClaimCtx
+        if (rc != null) {
+            val opts = rc.responses[rc.order[rc.index]] ?: emptyList()
+            o.put("claim", JSONObject()
+                .put("tile", engine.lastTile)
+                .put("from", rc.from)
+                .put("canPong", opts.any { it.type == ClaimOption.Type.PONG })
+                .put("canKong", opts.any { it.type == ClaimOption.Type.KONG })
+                .put("canWin", opts.any { it.type == ClaimOption.Type.WIN })
+                .put("remain", (claimDeadline - SystemClock.elapsedRealtime()).coerceAtLeast(400)))
+        } else o.put("claim", JSONObject.NULL)
+        if (aiThinkPid >= 0 && SystemClock.elapsedRealtime() < aiThinkUntil) {
+            o.put("think", JSONObject().put("seat", aiThinkPid)
+                .put("remain", aiThinkUntil - SystemClock.elapsedRealtime())
+                .put("dur", aiThinkDur))
+        } else o.put("think", JSONObject.NULL)
+        val sd = settleDetail
+        if (screen == Screen.ROUND_OVER && sd != null) {
+            val s2 = JSONObject()
+            s2.put("resultText", resultText)
+            s2.put("horses", JSONArray(sd.horses.map { JSONArray(listOf(it.first, it.second)) }))
+            s2.put("hitCount", sd.hitCount); s2.put("kongCount", sd.kongCount)
+            s2.put("baseFan", sd.baseFan); s2.put("finalFan", sd.finalFan)
+            s2.put("capped", sd.capped); s2.put("horsePts", sd.horsePts)
+            s2.put("finalScore", sd.finalScore); s2.put("isFalseWin", sd.isFalseWin)
+            s2.put("delta", JSONArray(sd.delta.map { JSONArray(listOf(it.first, it.second)) }))
+            s2.put("fans", JSONArray(lastFans.map { JSONArray(listOf(it.name, it.value)) }))
+            o.put("settle", s2)
+        } else o.put("settle", JSONObject.NULL)
+        o.put("tip", message)
+        Cloud.rpc("mj_set_state", JSONObject().put("p_code", roomCode!!).put("p_state", o.toString())) { _, _ -> }
+    }
+    private fun applySnap(s: JSONObject) {
+        val names = s.optJSONArray("names") ?: return
+        val females = s.optJSONArray("female") ?: return
+        val scores = s.optJSONArray("scores") ?: return
+        val meldsO = s.optJSONObject("melds") ?: return
+        val riversO = s.optJSONObject("rivers") ?: return
+        val cntsO = s.optJSONObject("cnts")
+        val dealerSeat = s.optInt("dealer", 0)
+        val currentSeat = s.optInt("current", 0)
+        val e = GameEngine()
+        for (seat in 0..3) {
+            val p = e.players[(seat + 2) % 4]
+            p.name = names.optString(seat)
+            p.female = females.optBoolean(seat)
+            p.score = scores.optDouble(seat)
+            p.isDealer = seat == dealerSeat
+            val ms = meldsO.optJSONArray(seat.toString())
+            if (ms != null) for (k in 0 until ms.length()) {
+                val m = ms.optJSONObject(k) ?: continue
+                p.melds.add(Meld(Meld.Type.PUNG, m.optInt("t"), 0, -1, m.optBoolean("k")))
+            }
+            val rv = riversO.optJSONArray(seat.toString())
+            if (rv != null) for (k in 0 until rv.length()) p.discards.add(rv.optInt(k))
+            if (seat != 2 && cntsO != null) repeat(cntsO.optInt(seat.toString(), 13)) { p.hand.add(0) }
+        }
+        val hand = s.optJSONArray("hand")
+        if (hand != null) for (k in 0 until hand.length()) e.players[0].hand.add(hand.optInt(k))
+        e.dealer = (dealerSeat + 2) % 4
+        e.current = (currentSeat + 2) % 4
+        repeat(s.optInt("deck", 0).coerceIn(0, 136)) { e.wall.add(0) }
+        e.horseWall = emptyList()
+        e.lastTile = s.optInt("lastDiscard", -1)
+        e.phase = GameEngine.Phase.DISCARD
+        engine = e
+        roundNo = s.optInt("round", 1)
+        snapDifficulty = "联机"
+        newTileIdx = if (s.optBoolean("isNew") && e.players[0].hand.isNotEmpty()) e.players[0].hand.size - 1 else -1
+        val th = s.optJSONObject("think")
+        if (th != null) {
+            aiThinkPid = (th.optInt("seat") + 2) % 4
+            aiThinkDur = th.optLong("dur", 3000).coerceAtLeast(300)
+            aiThinkUntil = SystemClock.elapsedRealtime() + th.optLong("remain", 1000)
+        } else { aiThinkPid = -1; aiThinkUntil = 0 }
+        val cl = s.optJSONObject("claim")
+        if (cl != null && screen == Screen.PLAYING) {
+            val opts = ArrayList<ClaimOption>()
+            if (cl.optBoolean("canWin")) opts.add(ClaimOption(ClaimOption.Type.WIN, cl.optInt("tile")))
+            if (cl.optBoolean("canKong")) opts.add(ClaimOption(ClaimOption.Type.KONG, cl.optInt("tile")))
+            if (cl.optBoolean("canPong")) opts.add(ClaimOption(ClaimOption.Type.PONG, cl.optInt("tile")))
+            claimCtx = ClaimCtx(mapOf(0 to opts), listOf(0), 0, (cl.optInt("from") + 2) % 4)
+            claimOpen = true
+            val remain = cl.optLong("remain", 3000).coerceAtLeast(300)
+            claimDeadline = SystemClock.elapsedRealtime() + remain
+            handler.removeCallbacks(claimTimeout)
+            handler.postDelayed(claimTimeout, remain)
+        } else if (cl == null && claimCtx != null) {
+            handler.removeCallbacks(claimTimeout)
+            claimCtx = null; claimOpen = false
+        }
+        val st = s.optJSONObject("settle")
+        if (st != null) {
+            val horses = ArrayList<Pair<Int, Boolean>>()
+            val ha = st.optJSONArray("horses")
+            if (ha != null) for (k in 0 until ha.length()) { val a = ha.optJSONArray(k) ?: continue; horses.add(a.optInt(0) to a.optBoolean(1)) }
+            val delta = ArrayList<Pair<Int, Double>>()
+            val da = st.optJSONArray("delta")
+            if (da != null) for (k in 0 until da.length()) { val a = da.optJSONArray(k) ?: continue; delta.add((a.optInt(0) + 2) % 4 to a.optDouble(1)) }
+            val fans = ArrayList<Fan>()
+            val fa = st.optJSONArray("fans")
+            if (fa != null) for (k in 0 until fa.length()) { val a = fa.optJSONArray(k) ?: continue; fans.add(Fan(a.optString(0), a.optInt(1))) }
+            settleDetail = SettleDetail(st.optInt("winner"), st.optInt("loser"), horses, st.optInt("hitCount"), st.optInt("kongCount"),
+                st.optInt("baseFan"), st.optInt("finalFan"), st.optBoolean("capped"), st.optDouble("horsePts"),
+                st.optDouble("finalScore"), delta, st.optBoolean("isFalseWin"))
+            lastFans = fans
+            resultText = st.optString("resultText")
+            screen = Screen.ROUND_OVER
+        } else if (screen == Screen.ROUND_OVER) {
+            settleDetail = null
+            screen = Screen.PLAYING
+        }
+        message = s.optString("tip", message)
+        selectedIdx = -1
+        invalidate()
+    }
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        netActive = false
+    }
     private fun doClaim(type: ClaimOption.Type) {
         val ctx = claimCtx ?: return
         handler.removeCallbacks(claimTimeout)
+        if (role == 2) {
+            val act = when (type) {
+                ClaimOption.Type.WIN -> "win"; ClaimOption.Type.PONG -> "pong"; ClaimOption.Type.KONG -> "kong"; else -> "skip"
+            }
+            sendCmd(JSONObject().put("t", "claim").put("act", act))
+            claimCtx = null; claimOpen = false
+            message = "已选择 · 等待主机确认…"
+            invalidate()
+            return
+        }
         aiPending?.let { handler.removeCallbacks(it) }
         aiThinkUntil = 0; aiThinkPid = -1
         claimOpen = false
         val pid = ctx.order[ctx.index]
         when (type) {
             ClaimOption.Type.WIN -> { claimCtx = null; declareWin(pid, false, ctx.from) }
-            ClaimOption.Type.PONG -> { Sfx.play("pong"); engine.applyPong(pid, engine.lastTile, ctx.from); claimCtx = null; enterDiscard(pid) }
-            ClaimOption.Type.KONG -> { Sfx.play("kong"); engine.applyKong(pid, engine.lastTile, ctx.from, false); claimCtx = null; enterDiscard(pid) }
+            ClaimOption.Type.PONG -> { Sfx.play("pong"); if (role == 1) sendSfx(JSONObject().put("n", "pong").put("female", engine.players[pid].female)); engine.applyPong(pid, engine.lastTile, ctx.from); claimCtx = null; enterDiscard(pid) }
+            ClaimOption.Type.KONG -> { Sfx.play("kong"); if (role == 1) sendSfx(JSONObject().put("n", "kong").put("female", engine.players[pid].female)); engine.applyKong(pid, engine.lastTile, ctx.from, false); claimCtx = null; enterDiscard(pid) }
             else -> advanceClaim()
         }
     }
     private fun advanceClaim() {
         val ctx = claimCtx ?: return
         handler.removeCallbacks(claimTimeout)
+        if (role == 2) {
+            claimCtx = null; claimOpen = false
+            sendCmd(JSONObject().put("t", "claim").put("act", "skip"))
+            message = "已跳过 · 等待其他玩家…"
+            invalidate()
+            return
+        }
         aiPending?.let { handler.removeCallbacks(it) }
         aiThinkUntil = 0; aiThinkPid = -1
         claimCtx = null
         claimOpen = false
         resolveResponses(ctx.responses, ctx.order, ctx.index + 1, ctx.from, skipDelay = true)
+    }
+    private fun sendCmd(o: JSONObject) {
+        if (role != 2 || roomCode == null) return
+        Cloud.rpc("mj_push_cmd", JSONObject().put("p_code", roomCode!!).put("p_cmd", o)) { _, _ -> }
+    }
+    private fun sendSfx(o: JSONObject) {
+        if (role != 1 || roomCode == null) return
+        Cloud.rpc("mj_push_sfx", JSONObject().put("p_code", roomCode!!).put("p_evt", o)) { _, _ -> }
     }
 }
