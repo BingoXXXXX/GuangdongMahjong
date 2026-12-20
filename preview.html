@@ -73,6 +73,23 @@ function ready(){if(drawn)return;if(++loaded>=total)draw();}
 
 const AU={};
 let quietUntil=0;
+let AC=null;
+function softTap(){
+  try{
+    AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+    if(AC.state==='suspended')AC.resume();
+    const t=AC.currentTime;
+    const o=AC.createOscillator(),g=AC.createGain(),f=AC.createBiquadFilter();
+    o.type='triangle';
+    o.frequency.setValueAtTime(300,t);
+    o.frequency.exponentialRampToValueAtTime(130,t+.07);
+    f.type='lowpass';f.frequency.value=850;
+    g.gain.setValueAtTime(.14,t);
+    g.gain.exponentialRampToValueAtTime(.001,t+.09);
+    o.connect(f);f.connect(g);g.connect(AC.destination);
+    o.start(t);o.stop(t+.1);
+  }catch(e){}
+}
 function sfx(n){
   try{
     if(!AU[n])AU[n]=new Audio('sfx/'+n+((n==='clack'||n==='btn')?'.wav':'.mp3'));
@@ -250,7 +267,7 @@ function draw(){
   x.textAlign='center';x.fillStyle='#ffe696';x.font='600 21px sans-serif';x.fillText(tip,W/2,66);
   let bar=null;
   if(aiTimer&&!waitOpen&&!claim&&!guestClaim)bar={pid:aiTimer.pid,until:aiTimer.until,dur:aiTimer.dur};
-  else if(barGhost&&!waitOpen&&performance.now()<barGhost.until)bar=barGhost;
+  else if(barGhost&&!waitOpen&&!claim&&!guestClaim&&!myTurn&&performance.now()<barGhost.until)bar=barGhost;
   if(bar&&(!anim||bar===barGhost)){
     const left=Math.max(0,Math.min(1,(bar.until-performance.now())/bar.dur));
     const sp=bar.pid;
@@ -952,7 +969,7 @@ cv.addEventListener('pointerup',e=>{
     const to=Math.max(0,Math.min(hand.length,dragInsert));
     hand.splice(to,0,t);
     dragging=false;dragI=-1;dragInsert=-1;sel=-1;
-    tip='理牌完成 · 点击选牌或上滑出牌';sfx('clack');draw();return;
+    tip='理牌完成 · 点击选牌或上滑出牌';softTap();draw();return;
   }
   if(diceAnim)return;
   if(demoSettle||fakeSettle||wallOut){
@@ -1199,7 +1216,7 @@ function doDiscard(i){
   const [ex,ey]=riverPos(0,rivers[0].length);
   startAnim(t,sx,sy,ex,ey,350,()=>{
     hand.splice(idx,1);
-    rivers[0].push(t);lastDiscard=t;
+    rivers[0].push(t);lastDiscard=t;barGhost=null;
     myTurn=false;
     tip='已打出 '+tname(t);
     if(netRole===1){sendSfx({n:'tile',tile:t,female:false});}
@@ -1414,7 +1431,7 @@ function aiDoDiscard(p){
   const [ex,ey]=riverPos(p,rivers[p].length);
   startAnim(t,startSeat[0],startSeat[1],ex,ey,400,()=>{
     sfx('clack');setTimeout(()=>tileVoice(t,p===2),voiceDelay());
-    rivers[p].push(t);lastDiscard=t;
+    rivers[p].push(t);lastDiscard=t;barGhost=null;
     if(netRole===1)sendSfx({n:'tile',tile:t,female:false});
     resolveClaims(p,t);
     if(netRole===1)sendSnap();
@@ -1468,6 +1485,7 @@ function loopClaim(){
 }
 function playerDraws(){
   if(demoSettle||fakeSettle||wallOut)return;
+  barGhost=null;
   const t=nextTile();
   if(t<0){setWallOut();draw();return;}
   hand.push(t);
