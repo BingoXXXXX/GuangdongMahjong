@@ -22,6 +22,7 @@ class GameEngine(private val random: Random = Random.Default) {
         for (p in players) { p.hand.clear(); p.melds.clear(); p.discards.clear() }
         repeat(13) { for (p in players) p.hand.add(wall.removeAt(wall.lastIndex)) }
         players[dealer].hand.add(wall.removeAt(wall.lastIndex))
+        for (p in players) if (p.id != 0) p.hand.sort()
         horseWall = buildList {
             repeat(6) { if (wall.isNotEmpty()) add(wall.removeAt(wall.lastIndex)) }
         }
@@ -36,6 +37,7 @@ class GameEngine(private val random: Random = Random.Default) {
         if (wall.isEmpty()) return null
         val t = wall.removeAt(wall.lastIndex)
         players[pid].hand.add(t)
+        if (pid != 0) players[pid].hand.sort()
         pendingDraw = t
         lastKongDraw = false
         phase = Phase.DISCARD
@@ -147,6 +149,22 @@ class GameEngine(private val random: Random = Random.Default) {
             players[pid].hand.add(t); pendingDraw = t
             lastKongDraw = true
         }
+        if (pid != 0) players[pid].hand.sort()
+    }
+    fun applyAddedKong(pid: Int, tile: Int) {
+        val hand = players[pid].hand
+        hand.remove(tile)
+        val idx = players[pid].melds.indexOfFirst { it.type == Meld.Type.PUNG && !it.isKong && it.tile == tile }
+        if (idx >= 0) players[pid].melds[idx] = Meld.kong(tile, 0, players[pid].melds[idx].fromPlayer, false)
+        current = pid
+        phase = Phase.DISCARD
+        for (p in players) if (p.id != pid) { p.score -= 1; players[pid].score += 1 }
+        if (wall.isNotEmpty()) {
+            val t = wall.removeAt(wall.lastIndex)
+            hand.add(t); pendingDraw = t
+            lastKongDraw = true
+        }
+        if (pid != 0) hand.sort()
     }
     fun windSeatOf(tile: Int): Int = when {
         tile < 27 -> when (tile % 9) { 0, 4, 8 -> 0; 1, 5 -> 1; 2, 6 -> 2; else -> 3 }

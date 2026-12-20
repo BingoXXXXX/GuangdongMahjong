@@ -38,7 +38,7 @@ class MahjongView @JvmOverloads constructor(
         claimCtx = null
         claimOpen = false
         message = "超时自动跳过"
-        resolveResponses(ctx.responses, ctx.order, ctx.index + 1, ctx.from, skipDelay = true)
+        resolveResponses(ctx.responses, ctx.order, ctx.index + 1, ctx.from, skipDelay = false)
     }
     private class DiscardAnim(
         val tile: Int, val sx: Float, val sy: Float, val ex: Float, val ey: Float,
@@ -387,11 +387,19 @@ class MahjongView @JvmOverloads constructor(
             btnPaint.color = Color.rgb(230, 90, 80)
             drawButton(canvas, "自摸", bx, by, bw, bh)
             buttons.add("自摸" to Rect(bx.toInt(), by.toInt(), (bx + bw).toInt(), (by + bh).toInt()))
+            val added = engine.addedKongOptions(0)
+            var gy = by + gap
+            if (added.isNotEmpty()) {
+                btnPaint.color = Color.rgb(120, 170, 230)
+                drawButton(canvas, "补杠", bx, gy, bw, bh)
+                buttons.add("补杠" to Rect(bx.toInt(), gy.toInt(), (bx + bw).toInt(), (gy + bh).toInt()))
+                gy += gap
+            }
             val kongs = engine.concealedKongOptions(0)
             if (kongs.isNotEmpty()) {
                 btnPaint.color = Color.rgb(120, 170, 230)
-                drawButton(canvas, "暗杠", bx, by + gap, bw, bh)
-                buttons.add("暗杠" to Rect(bx.toInt(), (by + gap).toInt(), (bx + bw).toInt(), (by + gap + bh).toInt()))
+                drawButton(canvas, "暗杠", bx, gy, bw, bh)
+                buttons.add("暗杠" to Rect(bx.toInt(), gy.toInt(), (bx + bw).toInt(), (gy + bh).toInt()))
             }
         }
     }
@@ -702,6 +710,11 @@ class MahjongView @JvmOverloads constructor(
         aiThinkUntil = 0; aiThinkPid = -1
         if (screen != Screen.PLAYING) return
         engine.selfWinOptions(pid)?.let { finishRound(pid, it, -1); return }
+        val added = engine.addedKongOptions(pid)
+        if (added.isNotEmpty() && Math.random() < 0.8) {
+            Sfx.voice("kong", engine.players[pid].female)
+            engine.applyAddedKong(pid, added[0].first); enterDiscard(pid); return
+        }
         val kongs = engine.concealedKongOptions(pid)
         if (kongs.isNotEmpty() && Math.random() < 0.5) {
             engine.applyConcealedKong(pid, kongs[0]); enterDiscard(pid); return
@@ -753,12 +766,6 @@ class MahjongView @JvmOverloads constructor(
                 claimOpen = false
                 claimDeadline = SystemClock.elapsedRealtime() + 3000
                 message = "有人出牌 · 3秒内点「等等」选择碰/杠/胡"
-                val np = (from + 1) % 4
-                if (np != 0) {
-                    aiThinkPid = np
-                    aiThinkDur = 3000
-                    aiThinkUntil = claimDeadline
-                }
                 handler.removeCallbacks(claimTimeout)
                 handler.postDelayed(claimTimeout, 3000)
                 invalidate()
@@ -921,6 +928,16 @@ class MahjongView @JvmOverloads constructor(
                 }
             }
             "自摸" -> declareWin(0, true, -1)
+            "补杠" -> {
+                val added = engine.addedKongOptions(0)
+                if (added.isNotEmpty()) {
+                    Sfx.voice("kong", false)
+                    engine.applyAddedKong(0, added[0].first)
+                    newTileIdx = engine.players[0].hand.size - 1
+                    message = "补杠！${Tiles.name(added[0].first)} 碰变明杠 · 每家付1分 · 补一张牌"
+                    enterDiscard(0)
+                }
+            }
             "暗杠" -> {
                 val k = engine.concealedKongOptions(0)
                 if (k.isNotEmpty()) {

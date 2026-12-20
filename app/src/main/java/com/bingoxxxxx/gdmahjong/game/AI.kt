@@ -37,7 +37,7 @@ class MahjongAI(val difficulty: Difficulty, private val random: Random = Random.
         for (t in hand.distinct()) {
             if (t == Tiles.JOKER) continue
             val remain = ArrayList(hand); remain.remove(t)
-            val score = tileUsefulness(t, remain) + if (t >= 27 && hand.count { it == t } < 2) -1 else 0
+            val score = tileUsefulness(t, remain) * 2 + if (t >= 27 && hand.count { it == t } < 2) -3 else 0
             if (score < bestScore) { bestScore = score; best = t }
         }
         return best

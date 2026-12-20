@@ -74,6 +74,10 @@ function hasConcealedKong(){
   for(const v of hand){cnt[v]=(cnt[v]||0)+1;if(cnt[v]>=4)return v;}
   return 0;
 }
+function upgradeKongTile(){
+  for(const m of myMelds){if(!m.kong&&hand.includes(m.t))return m.t;}
+  return 0;
+}
 
 function tname(t){return t<9?(t+1)+'万':t<18?(t-8)+'条':t<27?(t-17)+'筒':['东','南','西','北','中','发','白'][t-27];}
 function jr(s){const v=Math.sin(s*127.1+311.7)*43758.5453;return v-Math.floor(v);}
@@ -307,7 +311,9 @@ function draw(){
       btn('跳过',WAIT[0],WAIT[1],BW,BH,'#969ea5');
     }else if(myTurn&&!anim){
       btn('自摸',SELF[0],SELF[1],BW,BH,'#e65a50');
-      if(hasConcealedKong())btn('暗杠',SELF[0],SELF[1]+GAP,BW,BH,'#78aae6');
+      let gy=SELF[1]+GAP;
+      if(upgradeKongTile()){btn('补杠',SELF[0],gy,BW,BH,'#78aae6');gy+=GAP;}
+      if(hasConcealedKong())btn('暗杠',SELF[0],gy,BW,BH,'#78aae6');
     }
   }
 }
@@ -678,7 +684,20 @@ cv.addEventListener('pointerup',e=>{
       else{fakeSettle=genFake();voice('zhahu',false);}
       draw();return;
     }
-    if(inRect(p,SELF[0],SELF[1]+GAP,BW,BH)&&hasConcealedKong()){
+    if(inRect(p,SELF[0],SELF[1]+GAP,BW,BH)&&upgradeKongTile()){
+      const t=upgradeKongTile();
+      const nt=nextTile();
+      if(nt<0){wallOut=true;sfx('liuju');draw();return;}
+      let rm=0;hand=hand.filter(v=>{if(v===t&&rm<1){rm++;return false;}return true;});
+      const m=myMelds.find(m=>m.t===t&&!m.kong);
+      m.kong=true;
+      for(let i=1;i<4;i++){scores[i]-=1;scores[0]+=1;}
+      saveScores();
+      hand.push(nt);isNew=true;
+      voice('kong',false);
+      tip='补杠！'+tname(t)+' 碰变明杠 · 每家付1分 · 补一张牌 · 请出牌';draw();return;
+    }
+    if(inRect(p,SELF[0],SELF[1]+(upgradeKongTile()?GAP*2:GAP),BW,BH)&&hasConcealedKong()){
       const t=hasConcealedKong();
       const nt=nextTile();
       if(nt<0){wallOut=true;sfx('liuju');draw();return;}
@@ -708,6 +727,7 @@ function dealRound(){
   rivers=[[],[],[],[]];
   aiHands=[0,1,2].map(()=>deck.splice(0,13));
   aiMelds=[[],[],[]];
+  sortAiHands();
   horseWall=deck.splice(deck.length-6,6);
   hand.push(deck.pop());
   isNew=true;myTurn=true;sel=-1;
@@ -783,10 +803,13 @@ function handScore(tiles){
   for(let i=27;i<34;i++)iso+=left[i];
   return melds*10+parts*5+jk*7-iso*2;
 }
+function sortAiHands(){aiHands.forEach(h=>h.sort((a,b)=>a-b));}
 function aiPick(p){
   const h=aiHands[p-1];
   const cand=h.filter(t=>t!==J);
   if(!cand.length)return h[0];
+  const loneHon=cand.filter(t=>t>=27&&h.filter(v=>v===t).length===1);
+  if(difficulty>=1&&loneHon.length&&Math.random()<.9)return loneHon[(Math.random()*loneHon.length)|0];
   if(difficulty===0){
     const honors=cand.filter(t=>t>=27);
     if(honors.length&&Math.random()<.5)return honors[(Math.random()*honors.length)|0];
@@ -826,6 +849,7 @@ function aiTurnDemo(p){
   const nt=nextTile();
   if(nt<0){wallOut=true;sfx('liuju');claim=null;waitOpen=false;draw();return;}
   aiHands[p-1].push(nt);
+  sortAiHands();
   aiActWithHand(p);
 }
 function aiActWithHand(p){
@@ -833,6 +857,22 @@ function aiActWithHand(p){
   const h=aiHands[p-1];
   const dec=winCheck(h,aiMelds[p-1].length);
   if(dec){aiWin(p,dec,-1);return;}
+  const um=aiMelds[p-1].find(m=>!m.kong&&h.includes(m.t));
+  if(um){
+    let rm=0;aiHands[p-1]=aiHands[p-1].filter(v=>{if(v===um.t&&rm<1){rm++;return false;}return true;});
+    um.kong=true;
+    for(let i=0;i<4;i++)if(i!==p){scores[i]-=1;scores[p]+=1;}
+    saveScores();
+    const nt=nextTile();
+    if(nt<0){wallOut=true;sfx('liuju');draw();return;}
+    aiHands[p-1].push(nt);
+    sortAiHands();
+    voice('kong',p===2);
+    tip=AI_NAMES[p]+'补杠了 '+tname(um.t);
+    draw();
+    aiSchedule(p,1200,()=>aiActWithHand(p));
+    return;
+  }
   const k4=concealedKongAI(p);
   if(k4>=0){
     let rm=0;aiHands[p-1]=aiHands[p-1].filter(v=>{if(v===k4&&rm<4){rm++;return false;}return true;});
@@ -887,7 +927,7 @@ function defaultClaim(f,t){
   waitOpen=false;
   tip=AI_NAMES[f]+'打出 '+tname(t)+(c>=2?' —— 可碰/杠！':'')+' 3秒内可点「等等」处理';
   const next=(f+1)%4;
-  if(next!==0)aiStepAt(next,3000);
+  if(next!==0)aiStep(next);
   else{
     const tok=++aiTok;
     aiTO=setTimeout(()=>{if(tok!==aiTok)return;claim=null;waitOpen=false;aiTimer=null;playerDraws();},3000);
@@ -908,6 +948,7 @@ function aiPong(q,t,f){
   const h=aiHands[q-1];let rm=0;
   for(let i=h.length-1;i>=0;i--){if(h[i]===t&&rm<2){h.splice(i,1);rm++;}}
   aiMelds[q-1].push({t:t,kong:false});
+  sortAiHands();
   voice('pong',q===2);
   tip=AI_NAMES[q]+'碰了 '+tname(t);
   draw();
@@ -941,7 +982,7 @@ function afterAI(p){
 }
 function loopClaim(){
   if(!claim||waitOpen)return;
-  if(performance.now()>=claim.deadline){claim=null;waitOpen=false;aiTimer=null;return;}
+  if(performance.now()>=claim.deadline){claim=null;waitOpen=false;return;}
   requestAnimationFrame(loopClaim);
 }
 function playerDraws(){
