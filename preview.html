@@ -35,9 +35,9 @@
   <div class="frame"><canvas id="c" width="1200" height="675"></canvas></div>
   <div id="lobby">
     <div class="lg-box">
-      <div class="lg-title">广东麻将 · 红中癞子</div>
+      <div class="lg-title">联机对战</div>
       <div id="lg-main">
-        <button id="lg-solo">单机对战</button>
+        <button id="lg-solo">返回单机模式</button>
         <button id="lg-host">创建房间（联机）</button>
         <button id="lg-join">加入房间（联机）</button>
       </div>
@@ -150,24 +150,29 @@ let training=false;
 
 const CEP='https://gd-mahjong-21964.app.workbuddy.host';
 const CKEY='wbpk_70o5camv9DiSj8t5GoMVn6_EttrnB3tld4tv6o30Mouaj66Sdfw7nyw';
+async function fetchT(u,o={},ms=8000){
+  const c=new AbortController();
+  const t=setTimeout(()=>c.abort(),ms);
+  try{return await fetch(u,{...o,signal:c.signal});}finally{clearTimeout(t);}
+}
 async function rpc(name,args){
-  const r=await fetch(CEP+'/.cloud/database/rest/rpc/'+name,{method:'POST',headers:{'x-wb-webapp-access-key':CKEY,'Content-Type':'application/json'},body:JSON.stringify(args)});
+  const r=await fetchT(CEP+'/.cloud/database/rest/rpc/'+name,{method:'POST',headers:{'x-wb-webapp-access-key':CKEY,'Content-Type':'application/json'},body:JSON.stringify(args)});
   if(!r.ok)throw new Error('rpc '+r.status);
   const t=await r.text();
   return t==='null'?null:JSON.parse(t);
 }
 async function selRoom(code,cols){
-  const r=await fetch(CEP+'/.cloud/database/rest/mj_rooms?select='+encodeURIComponent(cols)+'&code=eq.'+code,{headers:{'x-wb-webapp-access-key':CKEY}});
+  const r=await fetchT(CEP+'/.cloud/database/rest/mj_rooms?select='+encodeURIComponent(cols)+'&code=eq.'+code,{headers:{'x-wb-webapp-access-key':CKEY}});
   if(!r.ok)throw new Error('sel '+r.status);
   const a=await r.json();
   return a.length?a[0]:null;
 }
 async function createRoom(code){
-  const r=await fetch(CEP+'/.cloud/database/rest/mj_rooms',{method:'POST',headers:{'x-wb-webapp-access-key':CKEY,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({code})});
+  const r=await fetchT(CEP+'/.cloud/database/rest/mj_rooms',{method:'POST',headers:{'x-wb-webapp-access-key':CKEY,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({code})});
   return r.ok;
 }
 async function delRoom(code){
-  try{await fetch(CEP+'/.cloud/database/rest/mj_rooms?code=eq.'+code,{method:'DELETE',headers:{'x-wb-webapp-access-key':CKEY}});}catch(e){}
+  try{await fetchT(CEP+'/.cloud/database/rest/mj_rooms?code=eq.'+code,{method:'DELETE',headers:{'x-wb-webapp-access-key':CKEY}});}catch(e){}
 }
 let netRole=0,roomCode=null,netOn=false,ver=-1,guestJoined=false,guestName='客人';
 let lastGuestHand=[],guestClaim=null,guestClaimTO=null,guestPhase='idle';
@@ -244,7 +249,7 @@ function draw(){
   if(diceAnim){drawDice();return;}
   x.textAlign='center';x.fillStyle='#ffe696';x.font='600 21px sans-serif';x.fillText(tip,W/2,66);
   let bar=null;
-  if(aiTimer&&!waitOpen)bar={pid:aiTimer.pid,until:aiTimer.until,dur:aiTimer.dur};
+  if(aiTimer&&!waitOpen&&!claim&&!guestClaim)bar={pid:aiTimer.pid,until:aiTimer.until,dur:aiTimer.dur};
   else if(barGhost&&!waitOpen&&performance.now()<barGhost.until)bar=barGhost;
   if(bar&&(!anim||bar===barGhost)){
     const left=Math.max(0,Math.min(1,(bar.until-performance.now())/bar.dur));
@@ -414,7 +419,7 @@ function drawSettings(){
     x.fillText((netNames||AI_NAMES).map((n,i)=>(i===2?'你':n)+' '+fmtP(scores[i])).join('      '),W/2,H*.22);
     x.fillStyle='#9fc4ae';x.font='600 20px sans-serif';
     x.fillText(netRole===1?('房间码：'+roomCode+' · 难度/马分由你（房主）控制'):('联机模式 · 难度/马分由房主控制'),W/2,H*.31);
-    btn('返回大厅',W/2-W*.31,H*.585,W*.62,H*.075,'#b85a4a');
+    btn('退出联机（回单机）',W/2-W*.31,H*.585,W*.62,H*.075,'#b85a4a');
     btn('出牌记录',W/2-W*.31,H*.69,W*.62,H*.075,'#7882aa');
     return;
   }
@@ -432,10 +437,11 @@ function drawSettings(){
   btn('－',W/2-W*.26,H*.46,pw,H*.085,'#506e5f');
   btn(fmtP(horsePts),W/2-pw/2,H*.46,pw,H*.085,'#3c554b');
   btn('＋',W/2+W*.26-pw,H*.46,pw,H*.085,'#506e5f');
-  btn('训练模式：'+(training?'开':'关'),W/2-W*.31,H*.585,W*.62,H*.075,training?'#78be82':'#506e5f');
-  btn('跳过这一局',W/2-W*.31,H*.69,W*.62,H*.075,'#6e9680');
-  btn('出牌记录',W/2-W*.31,H*.795,W*.62,H*.075,'#7882aa');
-  btn('重置积分（恢复200）',W/2-W*.31,H*.90,W*.62,H*.075,'#969ea5');
+  btn('训练模式：'+(training?'开':'关'),W/2-W*.31,H*.535,W*.62,H*.075,training?'#78be82':'#506e5f');
+  btn('跳过这一局',W/2-W*.31,H*.625,W*.62,H*.075,'#6e9680');
+  btn('出牌记录',W/2-W*.31,H*.715,W*.62,H*.075,'#7882aa');
+  btn('重置积分（恢复200）',W/2-W*.31,H*.805,W*.62,H*.075,'#969ea5');
+  btn('联机对战（创建/加入房间）',W/2-W*.31,H*.895,W*.62,H*.075,'#6e86b8');
 }
 function drawRecords(){
   x.fillStyle='rgba(8,12,10,.96)';x.fillRect(0,0,W,H);
@@ -913,9 +919,11 @@ function exitNet(){
   if(netRole===1&&roomCode)delRoom(roomCode);
   netOn=false;netRole=0;roomCode=null;guestJoined=false;ver=-1;
   guestClaim=null;clearTimeout(guestClaimTO);
-  guestPhase='idle';
+  guestPhase='idle';guestName='客人';
   settingsOpen=false;recordsOpen=false;
-  showLobby();
+  roundNo=1;dealerSeat=1;
+  resetDemo();
+  tip='已切回单机模式';
 }
 
 function toC(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};}
@@ -975,10 +983,11 @@ cv.addEventListener('pointerup',e=>{
     if(inRect(p,W/2-dw2*1.6+dw2*2.16,H*.29,dw2,H*.095)){difficulty=2;tip='难度已切换为困难';draw();return;}
     if(inRect(p,W/2-W*.26,H*.46,pw,H*.085)){horsePts=Math.max(.5,horsePts-.5);saveScores();draw();return;}
     if(inRect(p,W/2+W*.26-pw,H*.46,pw,H*.085)){horsePts=Math.min(8,horsePts+.5);saveScores();draw();return;}
-    if(inRect(p,W/2-W*.31,H*.585,W*.62,H*.075)){training=!training;tip=training?'训练模式已开启：可查看其他玩家手牌':'训练模式已关闭';draw();return;}
-    if(inRect(p,W/2-W*.31,H*.69,W*.62,H*.075)){settingsOpen=false;skipRound();draw();return;}
-    if(inRect(p,W/2-W*.31,H*.795,W*.62,H*.075)){recordsOpen=true;draw();return;}
-    if(inRect(p,W/2-W*.31,H*.90,W*.62,H*.075)){scores=[200,200,200,200];saveScores();tip='积分已重置为200';draw();return;}
+    if(inRect(p,W/2-W*.31,H*.535,W*.62,H*.075)){training=!training;tip=training?'训练模式已开启：可查看其他玩家手牌':'训练模式已关闭';draw();return;}
+    if(inRect(p,W/2-W*.31,H*.625,W*.62,H*.075)){settingsOpen=false;skipRound();draw();return;}
+    if(inRect(p,W/2-W*.31,H*.715,W*.62,H*.075)){recordsOpen=true;draw();return;}
+    if(inRect(p,W/2-W*.31,H*.805,W*.62,H*.075)){scores=[200,200,200,200];saveScores();tip='积分已重置为200';draw();return;}
+    if(inRect(p,W/2-W*.31,H*.895,W*.62,H*.075)){settingsOpen=false;showLobby();return;}
     return;
   }
   if(inRect(p,GX,GY,GW,GH)){settingsOpen=true;draw();return;}
@@ -1472,21 +1481,19 @@ function frame(){draw();requestAnimationFrame(frame);}
 const $=id=>document.getElementById(id);
 function showLobby(){$('lobby').style.display='flex';lgMain();}
 function lgMain(){$('lg-main').style.display='block';$('lg-wait').style.display='none';$('lg-joinbox').style.display='none';}
-$('lg-solo').onclick=()=>{
-  $('lobby').style.display='none';
-  netRole=0;roundNo=1;dealerSeat=1;
-  resetDemo();
-};
+$('lg-solo').onclick=()=>{$('lobby').style.display='none';exitNet();};
 $('lg-host').onclick=()=>{
   $('lg-main').style.display='none';$('lg-joinbox').style.display='none';
   $('lg-wait').style.display='block';$('lg-code').textContent='…';$('lg-waittip').textContent='创建房间中…';
   (async()=>{
     for(let i=0;i<5;i++){
       const code=String(1000+Math.floor(Math.random()*9000));
-      if(await createRoom(code)){roomCode=code;hostWait(code);return;}
+      try{
+        if(await createRoom(code)){roomCode=code;hostWait(code);return;}
+      }catch(e){$('lg-waittip').textContent='连接失败('+e.message+') · 重试'+(i+1)+'/5…';}
     }
-    $('lg-waittip').textContent='创建失败 · 请检查网络后重试';
-    setTimeout(lgMain,1800);
+    $('lg-waittip').textContent='创建失败 · 请检查网络（联机建议用浏览器打开本页测试）';
+    setTimeout(lgMain,2500);
   })();
 };
 function hostWait(code){
@@ -1535,7 +1542,6 @@ $('lg-go').onclick=async()=>{
 beginRound();
 ready();
 frame();
-showLobby();
 </script>
 </body>
 </html>
