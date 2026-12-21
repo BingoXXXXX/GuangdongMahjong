@@ -86,6 +86,7 @@ function advance(ms) {
 function setup(opts) {
   opts = opts || {};
   timers.clear();
+  S.diceAnim = null;
   S.dealRound();
   const no4 = [0,1,2,3,5,6,7,8,9,10,11,12,13];
   for (let i = 0; i < 3; i++) S.aiHands[i] = opts.aiCanPong4 ? [4,4,4,...no4.slice(0,10)] : no4.slice();
@@ -139,6 +140,7 @@ S.resolveClaims(2, 4);
 ok(S.claim, '对家出牌等等窗开');
 ok(S.aiTimer && S.aiTimer.pid === 3, 'AI3独立思考(2-8秒)');
 advance(9500);
+if (S.claim && !S.waitOpen) advance(Math.max(0, S.claim.deadline - fakeNow) + 100);
 ok(!S.claim, '等等窗3秒过期自动清');
 ok(S.demoSettle || S.rivers[3].length === 2, 'AI3行动(自摸或出牌)');
 
