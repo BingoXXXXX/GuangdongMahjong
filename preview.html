@@ -88,7 +88,7 @@ let myTurn=true;
 let sel=-1;
 let dragI=-1,dragX=0,dragInsert=-1,dragging=false,slid=false;
 let hideIdx=-1;
-let lastDiscard=-1,lastRect=null;
+let lastDiscard=-1,lastRect=null,lastDiscardP=-1;
 let rivers=[[],[],[],[]];
 let tip='轮到你出牌：点击选牌再点出 · 上滑快出 · 左右拖理牌';
 let handRects=[];
@@ -219,7 +219,7 @@ function draw(){
     const jx=(jr(s)-.5)*jitX,jy=(jr(s+1)-.5)*jitY,ang=jr(s+2)*360;
     const px=rpos[p][0]+(col-(gridCol-1)/2)*stepX+jx;
     const py=rpos[p][1]+row*stepY+jy;
-    if(p===0&&i===rv.length-1&&lastDiscard>=0&&t===lastDiscard)lastRect={px,py};
+    if(p===lastDiscardP&&i===rv.length-1&&lastDiscard>=0&&t===lastDiscard)lastRect={px,py};
     x.save();x.translate(px+dw/2,py+dh/2);x.rotate(ang*Math.PI/180);
     tile(-dw/2,-dh/2,dw,dh,t,.97);x.restore();
   }));
@@ -383,9 +383,9 @@ function drawSettle(s){
   x.fillStyle='#fff';x.font='600 42px sans-serif';x.textAlign='center';
   x.fillText(s.title,W/2,H*.20);
   x.fillStyle='#ffe082';x.font='600 22px sans-serif';
-  x.fillText('番型：'+s.fans.map(f=>f[0]+'+'+f[1]).join('、'),W/2,H*.29);
+  x.fillText('翻倍：'+s.mults.map(m=>m[0]+'×'+m[1]).join('  '),W/2,H*.29);
   x.fillStyle='#fff';x.font='600 20px sans-serif';x.textAlign='left';
-  x.fillText('翻马（牌尾6张）：',W*.10,H*.41);
+  x.fillText('翻马（牌头6张）：',W*.10,H*.41);
   const tw=52,th=tw*1.35,total=s.horses.length*tw*1.15;
   let tx=W/2-total/2;const ty=H*.44;
   s.horses.forEach(([t,hit])=>{
@@ -396,7 +396,7 @@ function drawSettle(s){
   x.fillStyle='#ffd75e';x.font='600 22px sans-serif';x.textAlign='center';
   x.fillText('中'+s.hit+'马',W*.90,ty+th*.62);
   x.fillStyle='#fff';x.font='600 24px sans-serif';
-  x.fillText('总分：'+s.base+'番 + 翻马'+s.hit+'×'+fmtP(horsePts)+' → '+fmtP(s.final)+'分'+(s.capped?'（8番封顶）':''),W/2,H*.68);
+  x.fillText('总分：基本'+s.baseMult+'分 + 翻马'+s.hit+'×'+fmtP(horsePts)+' → '+fmtP(s.final)+'分',W/2,H*.68);
   x.fillStyle='#cfe8d6';x.font='600 20px sans-serif';
   x.fillText(s.delta.map(d=>d[0]+' '+(d[1]>=0?'+':'')+d[1]).join('    '),W/2,H*.74);
   btn('继续',W/2-W*.10,H*.80,W*.20,H*.12,'#e6b43c');
@@ -416,7 +416,7 @@ function drawFake(s){
   x.fillStyle='#ffe082';x.font='600 22px sans-serif';
   x.fillText('按翻马赔付：每张马牌赔 '+fmtP(horsePts)+' 分给对应风位玩家',W/2,H*.28);
   x.fillStyle='#fff';x.font='600 20px sans-serif';x.textAlign='left';
-  x.fillText('翻马（牌尾6张）：',W*.10,H*.41);
+  x.fillText('翻马（牌头6张）：',W*.10,H*.41);
   const tw=52,th=tw*1.35,total=s.horses.length*tw*1.15;
   let tx=W/2-total/2;const ty=H*.44;
   const winds=['东·你','南·阿强','西·阿珍','北·阿明'];
@@ -486,25 +486,26 @@ function winCheck(tiles,meldCount=0){
   }
   return null;
 }
-function calcFans(dec,selfDraw){
-  const fans=[];let base=1;
-  if(dec.seven){base+=3;fans.push(['七对',3]);}
+function calcMults(dec,selfDraw){
+  const mults=[];
+  if(dec.seven){mults.push(['七对',2]);}
   else{
     const ms=dec.melds;
-    if(ms.length&&ms.every(m=>!m.p)){base+=1;fans.push(['平胡',1]);}
-    if(ms.length&&ms.every(m=>m.p)){base+=2;fans.push(['碰碰胡',2]);}
+    if(ms.length&&ms.every(m=>m.p))mults.push(['碰碰胡',2]);
     const suits=new Set(ms.map(m=>suitOf(m.t)));
     if(dec.pair>=0&&dec.pair<34)suits.add(suitOf(dec.pair));
     const num=[...suits].filter(s=>s<3);
     const hasH=suits.has(4);
-    if(ms.filter(m=>m.p&&m.t>=31).length>=3){base+=7;fans.push(['大三元',7]);}
-    if(num.length===1&&!hasH){base+=5;fans.push(['清一色',5]);}
-    else if(num.length===0&&hasH){base+=7;fans.push(['字一色',7]);}
-    else if(num.length===1&&hasH){base+=2;fans.push(['混一色',2]);}
+    if(ms.filter(m=>m.p&&m.t>=31).length>=3)mults.push(['大三元',4]);
+    if(num.length===1&&!hasH)mults.push(['清一色',2]);
+    else if(num.length===0&&hasH)mults.push(['字一色',4]);
+    else if(num.length===1&&hasH)mults.push(['混一色',2]);
   }
-  if(dec.jokers>0){base+=dec.jokers;fans.push(['红中×'+dec.jokers,dec.jokers]);}
-  if(selfDraw){base+=1;fans.push(['自摸',1]);}
-  return{fans,base};
+  if(dec.jokers>0)mults.push(['红中×'+dec.jokers,Math.pow(2,dec.jokers)]);
+  if(selfDraw)mults.push(['自摸',2]);
+  if(!mults.length)mults.push(['平胡',1]);
+  let mult=1;for(const m of mults)mult*=m[1];
+  return{mults,mult};
 }
 let horseWall=[];
 function genHorses(winner=0){
@@ -519,18 +520,14 @@ const AI_NAMES=['你','阿强','阿珍','阿明'];
 function makeSettle(dec,selfDraw,loser,winner=0){
   const horses=genHorses(winner);
   const hit=horses.filter(h=>h[1]).length;
-  const f=calcFans(dec,selfDraw);
-  const horseCount=hit;
-  const capped=f.base+horseCount>8;
-  const cappedHorses=f.base>=8?0:Math.min(horseCount,8-f.base);
-  const final=f.base+cappedHorses*horsePts;
-  const points=final;
+  const f=calcMults(dec,selfDraw);
+  const final=f.mult+hit*horsePts;
   const d=[0,0,0,0];
-  if(selfDraw){for(let i=0;i<4;i++)d[i]=i===winner?points*3:-points;}
-  else{for(let i=0;i<4;i++)d[i]=i===winner?points*3:(i===loser?-points*3:0);}
+  if(selfDraw){for(let i=0;i<4;i++)d[i]=i===winner?final*3:-final;}
+  else{for(let i=0;i<4;i++)d[i]=i===winner?final*3:(i===loser?-final*3:0);}
   for(let i=0;i<4;i++)scores[i]+=d[i];
   saveScores();
-  return{title:AI_NAMES[winner]+' '+(selfDraw?'自摸':'胡牌')+' · '+f.base+'番+'+hit+'马 → '+fmtP(points)+'分'+(capped?'(封顶)':''),fans:f.fans,base:f.base,final,capped,horses,hit,delta:d.map((v,i)=>[AI_NAMES[i],v])};
+  return{title:AI_NAMES[winner]+' '+(selfDraw?'自摸':'胡牌')+' · 基本'+f.mult+'分+'+hit+'马 → '+fmtP(final)+'分',mults:f.mults,baseMult:f.mult,final,horses,hit,delta:d.map((v,i)=>[AI_NAMES[i],v])};
 }
 function genFake(){
   const horses=genHorses().map(h=>h[0]);
@@ -735,10 +732,10 @@ function dealRound(){
   aiHands=[0,1,2].map(()=>deck.splice(0,13));
   aiMelds=[[],[],[]];
   sortAiHands();
-  horseWall=deck.splice(deck.length-6,6);
+  horseWall=deck.splice(0,6);
   hand.push(deck.pop());
   isNew=true;myTurn=true;sel=-1;
-  lastDiscard=-1;lastRect=null;
+  lastDiscard=-1;lastRect=null;lastDiscardP=-1;
   claim=null;waitOpen=false;aiTimer=null;aiTok++;
   myMelds=[];
   demoSettle=null;fakeSettle=null;wallOut=false;
@@ -763,7 +760,7 @@ function doDiscard(i){
   sfx('clack');setTimeout(()=>tileVoice(t,false),voiceDelay());
   const [ex,ey]=riverPos(0,rivers[0].length);
   startAnim(t,sx,sy,ex,ey,350,()=>{
-    rivers[0].push(t);lastDiscard=t;
+    rivers[0].push(t);lastDiscard=t;lastDiscardP=0;
     hand.splice(idx,1);
     myTurn=false;
     tip='已打出 '+tname(t);
@@ -905,7 +902,7 @@ function aiDoDiscard(p){
   const [ex,ey]=riverPos(p,rivers[p].length);
   startAnim(t,startSeat[0],startSeat[1],ex,ey,400,()=>{
     sfx('clack');setTimeout(()=>tileVoice(t,p===2),voiceDelay());
-    rivers[p].push(t);lastDiscard=t;
+    rivers[p].push(t);lastDiscard=t;lastDiscardP=p;
     resolveClaims(p,t);
     draw();
   });
