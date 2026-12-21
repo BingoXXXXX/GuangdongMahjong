@@ -1245,7 +1245,7 @@ function hostWait(code){
         beginRound();
         return;
       }
-      if($('lg-wait').style.display!=='none'&&$('lg-code').textContent===code)$('lg-waittip').textContent='等待好友加入 · 把房间码 '+code+' 告诉对方';
+      if($('lg-wait').style.display!=='none'&&$('lg-code').textContent!==code){$('lg-code').textContent=code;$('lg-waittip').textContent='等待好友加入 · 把房间码 '+code+' 告诉对方';}
     }catch(e){}
     setTimeout(poll,1500);
   };
