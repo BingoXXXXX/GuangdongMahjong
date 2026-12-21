@@ -399,6 +399,7 @@ function drawSettle(s){
   x.fillText('总分：基本'+s.baseMult+'分 + 翻马'+s.hit+'×'+fmtP(horsePts)+' → '+fmtP(s.final)+'分',W/2,H*.68);
   x.fillStyle='#cfe8d6';x.font='600 20px sans-serif';
   x.fillText(s.delta.map(d=>d[0]+' '+(d[1]>=0?'+':'')+d[1]).join('    '),W/2,H*.74);
+  if(s.baofrom>=0){x.fillStyle='#ff9d8a';x.fillText(AI_NAMES[s.baofrom]+'放杠 · 包三家',W/2,H*.78);}
   btn('继续',W/2-W*.10,H*.80,W*.20,H*.12,'#e6b43c');
 }
 function drawWallOut(){
@@ -508,6 +509,7 @@ function calcMults(dec,selfDraw){
   return{mults,mult};
 }
 let horseWall=[];
+let kongRep=null;
 function genHorses(winner=0){
   const horses=[];
   for(const t of horseWall){
@@ -521,13 +523,18 @@ function makeSettle(dec,selfDraw,loser,winner=0){
   const horses=genHorses(winner);
   const hit=horses.filter(h=>h[1]).length;
   const f=calcMults(dec,selfDraw);
-  const final=f.mult+hit*horsePts;
+  const kf=(kongRep&&kongRep.p===winner)?kongRep.from:null;
+  kongRep=null;
+  if(kf!==null)f.mults.push(['杠上开花',2]);
+  const mult=f.mult*(kf!==null?2:1);
+  const final=mult+hit*horsePts;
   const d=[0,0,0,0];
-  if(selfDraw){for(let i=0;i<4;i++)d[i]=i===winner?final*3:-final;}
+  if(selfDraw&&kf!==null&&kf>=0){d[winner]=final*3;d[kf]=-final*3;}
+  else if(selfDraw){for(let i=0;i<4;i++)d[i]=i===winner?final*3:-final;}
   else{for(let i=0;i<4;i++)d[i]=i===winner?final*3:(i===loser?-final*3:0);}
   for(let i=0;i<4;i++)scores[i]+=d[i];
   saveScores();
-  return{title:AI_NAMES[winner]+' '+(selfDraw?'自摸':'胡牌')+' · 基本'+f.mult+'分+'+hit+'马 → '+fmtP(final)+'分',mults:f.mults,baseMult:f.mult,final,horses,hit,delta:d.map((v,i)=>[AI_NAMES[i],v])};
+  return{title:AI_NAMES[winner]+' '+(selfDraw?'自摸':'胡牌')+(kf!==null?'(杠开花)':'')+' · 基本'+mult+'分+'+hit+'马 → '+fmtP(final)+'分',mults:f.mults,baseMult:mult,final,horses,hit,delta:d.map((v,i)=>[AI_NAMES[i],v]),baofrom:(kf!==null&&kf>=0)?kf:-1};
 }
 function genFake(){
   const horses=genHorses().map(h=>h[0]);
@@ -628,6 +635,7 @@ cv.addEventListener('pointerup',e=>{
       rivers[from].pop();
       hand.push(nt);isNew=true;
       myTurn=true;
+      kongRep={p:0,from:from};
       voice('kong',false);
       scores[from]-=horsePts;scores[0]+=horsePts;saveScores();
       tip='杠！'+tname(t)+' 明杠副露 · 放杠者给你'+fmtP(horsePts)+'分 · 补一张牌 · 请出牌';draw();return;
@@ -698,6 +706,7 @@ cv.addEventListener('pointerup',e=>{
       for(let i=1;i<4;i++){scores[i]-=1;scores[0]+=1;}
       saveScores();
       hand.push(nt);isNew=true;
+      kongRep={p:0,from:-1};
       voice('kong',false);
       tip='补杠！'+tname(t)+' 碰变明杠 · 每家付1分 · 补一张牌 · 请出牌';draw();return;
     }
@@ -710,6 +719,7 @@ cv.addEventListener('pointerup',e=>{
       for(let i=1;i<4;i++){scores[i]-=1;scores[0]+=1;}
       saveScores();
       hand.push(nt);isNew=true;
+      kongRep={p:0,from:-1};
       voice('kong',false);
       tip='暗杠！'+tname(t)+' 副露 · 补一张牌 · 请出牌';draw();return;
     }
@@ -736,7 +746,7 @@ function dealRound(){
   hand.push(deck.pop());
   isNew=true;myTurn=true;sel=-1;
   lastDiscard=-1;lastRect=null;lastDiscardP=-1;
-  claim=null;waitOpen=false;aiTimer=null;aiTok++;
+  claim=null;waitOpen=false;aiTimer=null;aiTok++;kongRep=null;
   myMelds=[];
   demoSettle=null;fakeSettle=null;wallOut=false;
 }
@@ -752,6 +762,7 @@ function skipRound(){
 }
 function doDiscard(i){
   if(anim||claim||demoSettle||fakeSettle||wallOut||!myTurn)return;
+  kongRep=null;
   const idx=(isNew&&i===hand.length-1)?hand.length-1:i;
   const t=hand[idx];
   const r=handRects.find(r=>r.i===idx);
@@ -853,6 +864,7 @@ function aiTurnDemo(p){
   const nt=nextTile();
   if(nt<0){wallOut=true;sfx('liuju');claim=null;waitOpen=false;draw();return;}
   aiHands[p-1].push(nt);
+  kongRep=null;
   sortAiHands();
   aiActWithHand(p);
 }
@@ -870,6 +882,7 @@ function aiActWithHand(p){
     const nt=nextTile();
     if(nt<0){wallOut=true;sfx('liuju');draw();return;}
     aiHands[p-1].push(nt);
+    kongRep={p,from:-1};
     sortAiHands();
     voice('kong',p===2);
     tip=AI_NAMES[p]+'补杠了 '+tname(um.t);
@@ -886,6 +899,7 @@ function aiActWithHand(p){
     const nt=nextTile();
     if(nt<0){wallOut=true;sfx('liuju');draw();return;}
     aiHands[p-1].push(nt);
+    kongRep={p,from:-1};
     voice('kong',p===2);
     tip=AI_NAMES[p]+'暗杠了 '+tname(k4);
     draw();
@@ -896,6 +910,7 @@ function aiActWithHand(p){
 }
 function aiDoDiscard(p){
   const t=aiPick(p);
+  kongRep=null;
   const hi=aiHands[p-1].indexOf(t);
   if(hi>=0)aiHands[p-1].splice(hi,1);
   const startSeat=[null,[W-60,H*0.30],[W/2-18,74],[60,H*0.30]][p];
@@ -959,6 +974,7 @@ function aiKong(q,t,f){
   const nt=nextTile();
   if(nt<0){wallOut=true;sfx('liuju');draw();return;}
   h.push(nt);
+  kongRep={p:q,from:f};
   voice('kong',q===2);
   tip=AI_NAMES[q]+'杠了 '+tname(t);
   draw();
@@ -983,7 +999,7 @@ function loopClaim(){
 }
 function playerDraws(){
   if(demoSettle||fakeSettle||wallOut)return;
-  claim=null;waitOpen=false;
+  claim=null;waitOpen=false;kongRep=null;
   const t=nextTile();
   if(t<0){wallOut=true;sfx('liuju');draw();return;}
   hand.push(t);
