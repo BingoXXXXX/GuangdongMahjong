@@ -65,8 +65,10 @@ class LobbyView(context: Context) : View(context) {
         tiles.forEachIndexed { i, (g, c) ->
             val x = cx0 + i * (tw + 10); val y = h * 0.115f
             canvas.drawRoundRect(x, y + 6, x + tw, y + th + 6, tw * 0.16f, tw * 0.16f, shadow)
-            canvas.drawRoundRect(x, y, x + tw, y + th, tw * 0.16f, tw * 0.16f, Color.WHITE)
-            canvas.drawRoundRect(x + tw * 0.06f, y + tw * 0.06f, x + tw - tw * 0.06f, y + th - tw * 0.06f, tw * 0.12f, tw * 0.12f, c)
+            tilesP.color = Color.WHITE
+            canvas.drawRoundRect(RectF(x, y, x + tw, y + th), tw * 0.16f, tw * 0.16f, tilesP)
+            tilesP.color = c
+            canvas.drawRoundRect(RectF(x + tw * 0.06f, y + tw * 0.06f, x + tw - tw * 0.06f, y + th - tw * 0.06f), tw * 0.12f, tw * 0.12f, tilesP)
             glyph.textSize = tw * 0.52f
             glyph.color = Color.WHITE
             canvas.drawText(g, x + tw / 2, y + th / 2 + tw * 0.18f, glyph)
