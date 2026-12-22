@@ -639,6 +639,7 @@ cv.addEventListener('pointerup',e=>{
     const to=Math.max(0,Math.min(hand.length,dragInsert));
     hand.splice(to,0,t);
     dragging=false;dragI=-1;dragInsert=-1;sel=-1;
+    if(netRole>1)sendCmd({t:'order',hand:hand.slice()});
     tip='理牌完成 · 点击选牌或上滑出牌';sfx('clack');draw();return;
   }
   if(demoSettle||fakeSettle||wallOut){
@@ -1147,6 +1148,15 @@ function onGuestCmd(c){
     guestDiscard(st,c.tile);
     return;
   }
+  if(t==='order'){
+    if(Array.isArray(c.hand)){
+      const h=aiHands[st-1];
+      const a=c.hand.filter(v=>Number.isInteger(v)&&v>=0&&v<34).sort((x,y)=>x-y);
+      const b=h.slice().sort((x,y)=>x-y);
+      if(a.length===b.length&&a.join()===b.join())aiHands[st-1]=c.hand.filter(v=>Number.isInteger(v)&&v>=0&&v<34);
+    }
+    return;
+  }
   if(t==='wait'){
     if(gPh[st]==='draw'||gPh[st]==='discard'){sendSnap();draw();return;}
     if(gClaims[st])return;
@@ -1238,7 +1248,9 @@ function netSig(){
     gPh[2],gPh[3],currentSeat,lastDiscard,lastDiscardP,
     wallOut?1:0,demoSettle?demoSettle.title:'-',fakeSettle?1:0,
     diceAnim?diceAnim.n+'_'+diceAnim.first:'-',tip,scores.join(','),sfxSeq,
-    gAlive[2]?1:0,gAlive[3]?1:0].join('|');
+    gAlive[2]?1:0,gAlive[3]?1:0,
+    gAlive[2]?aiHands[1].join(','):'',
+    gAlive[3]?aiHands[2].join(','):''].join('|');
 }
 let guestLoopTimer=null;
 async function netLoop(){
@@ -1416,7 +1428,7 @@ function aiSchedule(p,delay,fn){
   },delay);
 }
 function aiStepAt(p,delay){aiSchedule(p,delay,()=>aiTurnDemo(p));}
-function aiStep(p){aiStepAt(p,2000+Math.random()*6000);}
+function aiStep(p){aiStepAt(p,Math.random()<.7?1000+Math.random()*2000:3000+Math.random()*2000);}
 function handScore(tiles){
   const c=new Array(34).fill(0);let jk=0;
   for(const t of tiles){if(t===J)jk++;else c[t]++;}
@@ -1440,7 +1452,7 @@ function handScore(tiles){
   for(let i=27;i<34;i++)iso+=left[i];
   return melds*10+parts*5+jk*7-iso*2;
 }
-function sortAiHands(){aiHands.forEach(h=>h.sort((a,b)=>a-b));}
+function sortAiHands(){aiHands.forEach((h,i)=>{if(netRole===1&&(i===1||i===2)&&gAlive[i+1])return;h.sort((a,b)=>a-b);});}
 function aiPick(p){
   const h=aiHands[p-1];
   const cand=h.filter(t=>t!==J);
