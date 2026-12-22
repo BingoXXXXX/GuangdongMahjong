@@ -139,7 +139,7 @@ function nextTile(){
   drawEpoch++;
   return deck.pop();
 }
-let claim=null;
+let claim=null;let claimSentAt=-9999;
 let barGhost=null;
 let anim=null,animDone=null;
 let aiTimer=null;
@@ -698,9 +698,9 @@ cv.addEventListener('pointerup',e=>{
   if(claim){
     const ys=i=>CLAIM[1]+i*GAP;
     if(netRole>1){
-      if(inRect(p,CLAIM[0],ys(0),BW,BH)&&claim.canPong){claim=null;sendCmd({t:'claim',act:'pong'});tip='已选择碰 · 等待主机确认';draw();return;}
-      if(inRect(p,CLAIM[0],ys(1),BW,BH)&&claim.canKong){claim=null;sendCmd({t:'claim',act:'kong'});tip='已选择杠 · 等待主机确认';draw();return;}
-      if(inRect(p,CLAIM[0],ys(2),BW,BH)){claim=null;sendCmd({t:'claim',act:'skip'});tip='已跳过 · 等待主机同步';draw();return;}
+      if(inRect(p,CLAIM[0],ys(0),BW,BH)&&claim.canPong){claim=null;claimSentAt=performance.now();sendCmd({t:'claim',act:'pong'});tip='已选择碰 · 等待主机确认';draw();return;}
+      if(inRect(p,CLAIM[0],ys(1),BW,BH)&&claim.canKong){claim=null;claimSentAt=performance.now();sendCmd({t:'claim',act:'kong'});tip='已选择杠 · 等待主机确认';draw();return;}
+      if(inRect(p,CLAIM[0],ys(2),BW,BH)){claim=null;claimSentAt=performance.now();sendCmd({t:'claim',act:'skip'});tip='已跳过 · 等待主机同步';draw();return;}
       return;
     }
     if(inRect(p,CLAIM[0],ys(0),BW,BH)&&!claim.canPong){tip='这张牌碰不了';draw();return;}
@@ -1054,9 +1054,14 @@ function applySnap(s){
   if(s.sq==null||s.sq<=lastSq)return;
   lastSq=s.sq;
   if(s.ack&&s.ack[''+mySt()]>0)pendingCmds=pendingCmds.filter(pc=>pc.s>s.ack[''+mySt()]);
+  const oldHand=hand,oldSel=sel,oldHide=hideIdx,oldDrag=dragging;
   hand=me.hand.slice();
   isNew=!!me.isNew;
-  myTurn=!!me.myTurn;sel=-1;hideIdx=-1;dragging=false;
+  myTurn=!!me.myTurn;
+  const handSame=oldHand&&oldHand.length===hand.length&&oldHand.every((v,i)=>v===hand[i]);
+  sel=handSame?oldSel:-1;
+  hideIdx=handSame?oldHide:-1;
+  dragging=handSame?oldDrag:false;
   myMelds=((s.melds&&s.melds[''+mySt()])||[]).map(m=>({t:m.t,kong:!!m.k}));
   rivers=[[],[],[],[]];
   aiMelds=[[],[],[]];aiHands=[[],[],[]];
@@ -1089,9 +1094,9 @@ function applySnap(s){
     diceAnim={n:s.dice.n,first:vOf(s.dice.first),start:performance.now(),dur:Math.max(1,s.dice.remain)};
   }else diceAnim=null;
   const cl=me.claim;
-  if(cl){
+  if(cl&&performance.now()>claimSentAt+1300){
     claim={tile:cl.tile,from:(cl.from>=0?vOf(cl.from):-1),canPong:!!cl.canPong,canKong:!!cl.canKong,blocking:true};
-  }else{claim=null;}
+  }else if(!cl){claim=null;}
   const stt=s.settle;
   if(stt){
     wallOut=false;
@@ -1327,12 +1332,12 @@ async function netLoop(){
       if(gTO&&!(gClaims[2]||gClaims[3])&&!claim)resumeAfterClaims(gTOCont>=0?gTOCont:holdF);
       const sg=netSig();
       if(sg!==lastNetSig){lastNetSig=sg;sendSnap();}
-      guestLoopTimer=setTimeout(netLoop,350);
+      guestLoopTimer=setTimeout(netLoop,50);
     }else{
       if(guestFirstHi){guestFirstHi=false;sendCmd({t:'hi',nm:guestName});}
       pingN++;
-      if(pingN%4===0)sendCmd({t:'ping'},true);
-      if(pendingCmds.length&&performance.now()-lastFlush>900)flushCmd();
+      if(pingN%20===0)sendCmd({t:'ping'},true);
+      if(pendingCmds.length&&performance.now()-lastFlush>400)flushCmd();
       const t0=performance.now();
       const row=await selRoom(roomCode,'state,ver').catch(()=>null);
       if(!netOn)return;
@@ -1340,10 +1345,10 @@ async function netLoop(){
       netPingAvg=netPingAvg<0?netPing:Math.round(netPingAvg*0.7+netPing*0.3);
       if(row==null){tip='房间不存在或已解散';draw();}
       else if(row.ver!==ver){ver=row.ver;applySnap(row.state);}
-      guestLoopTimer=setTimeout(netLoop,400);
+      guestLoopTimer=setTimeout(netLoop,50);
     }
   }catch(e){
-    if(netOn)guestLoopTimer=setTimeout(netLoop,1200);
+    if(netOn)guestLoopTimer=setTimeout(netLoop,300);
   }
 }
 function exitNet(){
@@ -1451,9 +1456,15 @@ function doDiscard(i){
   if(netRole>1){
     if(i<0||i>=hand.length)return;
     const t=hand[i];
+    const r=handRects.find(r=>r.i===i);
+    const sx=r?r.x:W/2-tw0/2, sy=r?r.y:H-th0-14;
     sfx('clack');
     hand.splice(i,1);
-    isNew=false;sel=-1;myTurn=false;
+    isNew=false;sel=-1;myTurn=false;hideIdx=i;
+    const [ex,ey]=riverPos(0,rivers[0].length);
+    startAnim(t,sx,sy,ex,ey,350,()=>{
+      if(rivers[0][rivers[0].length-1]!==t)rivers[0].push(t);
+    });
     sendCmd({t:'discard',tile:t});
     tip='已打出 '+tname(t)+' · 等待主机同步';
     draw();
