@@ -24,7 +24,7 @@ object Cloud {
                 }
                 val code = conn.responseCode
                 val text = (if (code < 400) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }
-                code in 200..299 to text
+                (code in 200..299) to text
             } catch (e: Exception) {
                 false to null
             }

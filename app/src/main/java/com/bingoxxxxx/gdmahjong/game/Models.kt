@@ -51,9 +51,9 @@ data class WinResult(
 }
 data class Player(
     val id: Int,
-    val name: String,
+    var name: String,
     val isHuman: Boolean,
-    val female: Boolean = false,
+    var female: Boolean = false,
     val hand: MutableList<Int> = ArrayList(),
     val melds: MutableList<Meld> = ArrayList(),
     val discards: MutableList<Int> = ArrayList(),

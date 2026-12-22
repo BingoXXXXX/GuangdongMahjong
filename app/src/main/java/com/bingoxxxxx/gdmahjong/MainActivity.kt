@@ -8,6 +8,7 @@ import android.widget.EditText
 import android.widget.Toast
 import com.bingoxxxxx.gdmahjong.game.Cloud
 import com.bingoxxxxx.gdmahjong.ui.MahjongView
+import org.json.JSONObject
 
 class MainActivity : Activity() {
     private var lobbyNet = true
