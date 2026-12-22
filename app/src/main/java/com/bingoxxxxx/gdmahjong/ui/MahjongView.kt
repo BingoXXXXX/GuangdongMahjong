@@ -53,6 +53,7 @@ class MahjongView @JvmOverloads constructor(
     }
     private var netActive = false
     private var lastVer = -1L
+    private var snapGot = false
     private var guestJoined = false
     private var guestName = "对方"
     private var guestPollFails = 0
@@ -786,6 +787,11 @@ class MahjongView @JvmOverloads constructor(
     }
     private fun enterDiscard(pid: Int, immediate: Boolean = false) {
         if (screen != Screen.PLAYING) return
+        if (role == 2 && !snapGot) {
+            message = "已加入 · 等待主机同步…"
+            invalidate()
+            return
+        }
         aiBarGhostPid = -1; aiBarGhostUntil = 0
         engine.current = pid
         engine.phase = GameEngine.Phase.DISCARD
@@ -963,7 +969,7 @@ class MahjongView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 touchDownX = event.x; touchDownY = event.y
                 sliding = false; dragging = false; touchDownIdx = -1
-                if (screen == Screen.PLAYING && engine.current == 0 && claimCtx == null && discardAnim == null) {
+                if (screen == Screen.PLAYING && claimCtx == null) {
                     for ((idx, r) in handRects) {
                         if (r.contains(event.x.toInt(), event.y.toInt())) { touchDownIdx = idx; break }
                     }
@@ -974,9 +980,11 @@ class MahjongView @JvmOverloads constructor(
                 val dy = event.y - touchDownY
                 val dx = event.x - touchDownX
                 if (!dragging && dy < -handTh * 0.55f && Math.abs(dx) < handTh * 0.8f) {
-                    sliding = true
-                    onDiscard(0, engine.players[0].hand[touchDownIdx], touchDownIdx)
-                    touchDownIdx = -1
+                    if (engine.current == 0 && engine.phase == GameEngine.Phase.DISCARD && discardAnim == null) {
+                        sliding = true
+                        onDiscard(0, engine.players[0].hand[touchDownIdx], touchDownIdx)
+                        touchDownIdx = -1
+                    }
                 } else if (Math.abs(dx) > handTh * 0.8f && Math.abs(dx) > Math.abs(dy)) {
                     dragging = true
                     newTileIdx = -1
@@ -1044,6 +1052,8 @@ class MahjongView @JvmOverloads constructor(
             "返回菜单" -> {
                 if (role == 1 && roomCode != null) Cloud.deleteRoom(roomCode!!)
                 netActive = false
+                snapGot = false
+                lastVer = -1L
                 screen = Screen.MENU
                 invalidate()
             }
@@ -1240,6 +1250,7 @@ class MahjongView @JvmOverloads constructor(
                             val ver = row.optLong("ver", -1)
                             if (ver != lastVer) {
                                 lastVer = ver
+                                snapGot = true
                                 applySnap(row.optJSONObject("state") ?: return@post)
                             }
                         }

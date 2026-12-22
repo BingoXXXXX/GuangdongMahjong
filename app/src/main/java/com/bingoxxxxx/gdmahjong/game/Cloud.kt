@@ -5,8 +5,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 object Cloud {
-    const val ENDPOINT = "https://gd-mahjong-21964.app.workbuddy.host"
-    const val KEY = "wbpk_70o5camv9DiSj8t5GoMVn6_EttrnB3tld4tv6o30Mouaj66Sdfw7nyw"
+    const val ENDPOINT = "https://gd-mahjong-online-38964.app.workbuddy.host"
+    const val KEY = "wbpk_X9swYScEqUsRuaL373jOnI_3guQcNGI6qDQQauZsCJth4vhPZ7rJEW4"
     const val TABLE = "mj_rooms"
     private val pool = Executors.newSingleThreadExecutor()
     fun call(path: String, method: String, body: String?, onDone: (Boolean, String?) -> Unit) {

@@ -196,8 +196,8 @@ function inRect(p,px,py,w,h){return p.x>=px&&p.x<=px+w&&p.y>=py&&p.y<=py+h;}
 function draw(){
   x.fillStyle='#095c3a';x.fillRect(0,0,W,H);
   x.textAlign='left';x.fillStyle='#eaf6ee';x.font='600 20px sans-serif';x.fillText('第 '+roundNo+' 局  难度:'+(netRole===0?['简单','普通','困难'][difficulty]:'联机')+'   庄家:本家   余牌:'+deck.length+'   我的积分:'+fmtP(scores[0]),24,34);
-  if(netRole===1){x.textAlign='right';x.fillStyle='#ffd75e';x.font='600 18px sans-serif';x.fillText('房间 '+roomCode+' · 已加入 '+gCount()+'/2',W-24,34);}
-  else if(netRole>1){x.textAlign='right';x.fillStyle='#ffd75e';x.font='600 18px sans-serif';x.fillText('联机对战 · 房间 '+roomCode,W-24,34);}
+  if(netRole===1){x.textAlign='right';x.fillStyle='#ffd75e';x.font='600 18px sans-serif';const _t='房间 '+roomCode+' · 已加入 '+gCount()+'/2';x.fillText(_t,W-24,34);if(netPingAvg>=0){x.fillStyle=pingColor();x.fillText(netPingAvg+'ms',W-24-((x.measureText&&x.measureText(_t)||{}).width||0)-14,34);}}
+  else if(netRole>1){x.textAlign='right';x.fillStyle='#ffd75e';x.font='600 18px sans-serif';const _t='联机对战 · 房间 '+roomCode;x.fillText(_t,W-24,34);if(netPingAvg>=0){x.fillStyle=pingColor();x.fillText(netPingAvg+'ms',W-24-((x.measureText&&x.measureText(_t)||{}).width||0)-14,34);}}
   x.textAlign='center';x.fillStyle='#ffe696';x.font='600 21px sans-serif';x.fillText(tip,W/2,66);
   if(diceAnim){drawDice();return;}
   let bar=null;
@@ -629,7 +629,7 @@ function toC(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W
 let down=null;
 cv.addEventListener('pointerdown',e=>{
   const p=toC(e);down={...p,i:-1};slid=false;
-  if(demoSettle||fakeSettle||wallOut||anim)return;
+  if(demoSettle||fakeSettle||wallOut)return;
   for(const r of handRects){
     if(p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y-40&&p.y<=r.y+r.h){down.i=r.i;break;}
   }
@@ -880,12 +880,13 @@ let seqSeen={2:[],3:[]},gSeq={2:0,3:0};
 let snapSq=0;
 let gClaims={2:null,3:null},gResume=null;
 let holdTO=null,holdF=-1,lastDiscardEpoch=0;
-let sfxQ=[],sfxSeq=0,lastSfxSeq=0,pingN=0;
+let sfxQ=[],sfxSeq=0,lastSfxSeq=0,pingN=0,netPing=-1,netPingAvg=-1;
 let currentSeat=0,roundNo=1,netNames=null,guestFirstHi=false,lastNetSig='';
 function mySt(){return netRole>1?(netRole===3?3:2):0;}
 function netG1(){return gAlive[2];}
 function netG2(){return gAlive[3];}
 function gCount(){return (gAlive[2]?1:0)+(gAlive[3]?1:0);}
+function pingColor(){return netPingAvg<0?'#ffd75e':(netPingAvg<250?'#9fe8a8':(netPingAvg<600?'#ffd75e':'#ff9d8a'));}
 function gNm(st){return st===2?(gNames[2]||'客人1'):(gNames[3]||'客人2');}
 function isHumanSt(st){return st===0||(netRole===1&&(st===2||st===3)&&gAlive[st]);}
 function holdCancel(){const f=holdTO!=null?holdF:-1;if(holdTO){clearTimeout(holdTO);holdTO=null;}holdF=-1;return f;}
@@ -1296,8 +1297,11 @@ async function netLoop(){
   if(!netOn||!roomCode)return;
   try{
     if(netRole===1){
+      const t0=performance.now();
       const o=await rpc('mj_take_cmds',{p_code:roomCode});
       if(!netOn)return;
+      netPing=Math.round(performance.now()-t0);
+      netPingAvg=netPingAvg<0?netPing:Math.round(netPingAvg*0.7+netPing*0.3);
       if(o){
         if(o.guest_name)gNames[2]=o.guest_name;
         if(o.guest_name2)gNames[3]=o.guest_name2;
@@ -1313,8 +1317,11 @@ async function netLoop(){
       pingN++;
       if(pingN%4===0)sendCmd({t:'ping'},true);
       if(pendingCmds.length&&performance.now()-lastFlush>900)flushCmd();
+      const t0=performance.now();
       const row=await selRoom(roomCode,'state,ver').catch(()=>null);
       if(!netOn)return;
+      netPing=Math.round(performance.now()-t0);
+      netPingAvg=netPingAvg<0?netPing:Math.round(netPingAvg*0.7+netPing*0.3);
       if(row==null){tip='房间不存在或已解散';draw();}
       else if(row.ver!==ver){ver=row.ver;applySnap(row.state);}
       guestLoopTimer=setTimeout(netLoop,400);
@@ -1329,7 +1336,7 @@ function exitNet(){
   gAlive={2:false,3:false};gNames={2:'',3:''};gPh={2:'idle',3:'idle'};
   seqSeen={2:[],3:[]};gSeq={2:0,3:0};cmdSeq=0;pendingCmds=[];lastFlush=0;lastSq=-1;snapSq=0;
   gClaims={2:null,3:null};gResume=null;holdCancel();
-  sfxQ=[];sfxSeq=0;lastSfxSeq=0;pingN=0;
+  sfxQ=[];sfxSeq=0;lastSfxSeq=0;pingN=0;netPing=-1;netPingAvg=-1;
   guestName='客人';netNames=null;currentSeat=0;guestFirstHi=false;
   clearTimeout(guestLoopTimer);
   settingsOpen=false;recordsOpen=false;
