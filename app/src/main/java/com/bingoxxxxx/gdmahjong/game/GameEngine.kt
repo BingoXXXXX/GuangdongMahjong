@@ -118,8 +118,8 @@ class GameEngine(private val random: Random = Random.Default) {
         if (concealed) {
             for (p in players) if (p.id != pid) { p.score -= 1; players[pid].score += 1 }
         } else if (from >= 0) {
-            players[from].score -= 1
-            players[pid].score += 1
+            players[from].score -= horsePts
+            players[pid].score += horsePts
         }
         if (wall.isNotEmpty()) {
             val t = wall.removeAt(wall.lastIndex)
@@ -133,6 +133,7 @@ class GameEngine(private val random: Random = Random.Default) {
         players[pid].melds.add(Meld.kong(tile, 0, -1, true))
         current = pid
         phase = Phase.DISCARD
+        lastKongFrom = -1
         for (p in players) if (p.id != pid) { p.score -= 1; players[pid].score += 1 }
         if (wall.isNotEmpty()) {
             val t = wall.removeAt(wall.lastIndex)
@@ -148,6 +149,7 @@ class GameEngine(private val random: Random = Random.Default) {
         if (idx >= 0) players[pid].melds[idx] = Meld.kong(tile, 0, players[pid].melds[idx].fromPlayer, false)
         current = pid
         phase = Phase.DISCARD
+        lastKongFrom = -1
         for (p in players) if (p.id != pid) { p.score -= 1; players[pid].score += 1 }
         if (wall.isNotEmpty()) {
             val t = wall.removeAt(wall.lastIndex)
