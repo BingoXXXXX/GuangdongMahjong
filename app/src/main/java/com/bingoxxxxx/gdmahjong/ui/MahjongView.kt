@@ -64,6 +64,8 @@ class MahjongView @JvmOverloads constructor(
     private var pingTick = 0
     private var lastFlushMs = 0L
     private var lastSfxSeq = 0
+    private var optimistic = -1
+    private var optimisticAt = 0L
     private class PendingCmd(val s: Int, val o: JSONObject)
     private val pendingCmds = java.util.Collections.synchronizedList(ArrayList<PendingCmd>())
     private var remoteClaimCtx: ClaimCtx? = null
@@ -901,8 +903,17 @@ class MahjongView @JvmOverloads constructor(
         discardAnim = DiscardAnim(tile, sx, sy, ex, ey, SystemClock.elapsedRealtime(), fromIdx = fromIdx)
         if (pid == 0) message = "打出 ${Tiles.name(tile)}"
         postInvalidateOnAnimation()
-        val g = roundGen
-        handler.postDelayed({ if (g == roundGen) completeDiscard(pid, tile) }, 380)
+        if (role == 2 && pid == 0) {
+            val hand = engine.players[0].hand
+            val hi = if (fromIdx in hand.indices && hand[fromIdx] == tile) fromIdx else hand.indexOf(tile)
+            if (hi >= 0) hand.removeAt(hi)
+            optimistic = tile
+            optimisticAt = SystemClock.elapsedRealtime()
+            sendCmd(JSONObject().put("t", "discard").put("tile", tile))
+        } else {
+            val g = roundGen
+            handler.postDelayed({ if (g == roundGen) completeDiscard(pid, tile) }, 380)
+        }
     }
     private fun completeDiscard(pid: Int, tile: Int) {
         discardAnim = null
@@ -1312,7 +1323,7 @@ class MahjongView @JvmOverloads constructor(
                             }
                         }
                     }
-                    Thread.sleep(if (toggle++ % 3 == 0) 300 else 600)
+                    Thread.sleep(if (toggle++ % 2 == 0) 250 else 450)
                 }
             }
         }.start()
@@ -1533,6 +1544,8 @@ class MahjongView @JvmOverloads constructor(
     // 网页版主机快照（跨端对战）：座位 my=guestSeat，显示位映射 (st+off)%4
     private fun applyWebSnap(s: JSONObject) {
         val my = guestSeat
+        val oldHand = engine.players[0].hand
+        val oldSelTile = if (selectedIdx in oldHand.indices) oldHand[selectedIdx] else -1
         val g = s.optJSONObject("g") ?: return
         val me = g.optJSONObject(my.toString()) ?: return
         val off = (4 - my) % 4
@@ -1558,6 +1571,22 @@ class MahjongView @JvmOverloads constructor(
             if (st != my) repeat(cntsO?.optInt(st.toString(), 13) ?: 13) { p.hand.add(0) }
         }
         me.optJSONArray("hand")?.let { h -> for (k in 0 until h.length()) e.players[0].hand.add(h.optInt(k)) }
+        val op = optimistic
+        if (op >= 0) {
+            if (SystemClock.elapsedRealtime() - optimisticAt > 3000) {
+                optimistic = -1
+                discardAnim = null
+            } else {
+                val h0 = e.players[0].hand
+                val hi = h0.indexOf(op)
+                if (hi >= 0) h0.removeAt(hi)
+                val rv = riversO?.optJSONArray(my.toString())
+                if (rv != null && rv.length() > 0 && rv.optInt(rv.length() - 1, -1) == op) {
+                    optimistic = -1
+                    discardAnim = null
+                }
+            }
+        }
         e.dealer = off % 4
         e.current = if (me.optBoolean("myTurn")) 0 else (off + 1) % 4
         repeat(s.optInt("deck", 0).coerceIn(0, 136)) { e.wall.add(0) }
@@ -1643,7 +1672,8 @@ class MahjongView @JvmOverloads constructor(
         }
         if (s.optBoolean("wallout") && settleDetail == null) message = "流局 · 等待主机开下一局…"
         message = if (cl != null) me.optString("tip", "轮到你决策：碰 / 杠 / 跳过") else s.optString("tip", message)
-        selectedIdx = -1
+        val nh = e.players[0].hand
+        selectedIdx = if (oldSelTile >= 0 && selectedIdx in nh.indices && nh[selectedIdx] == oldSelTile) selectedIdx else -1
         invalidate()
     }
     fun isAtMenu(): Boolean = screen == Screen.MENU
