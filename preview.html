@@ -1202,7 +1202,7 @@ function onGuestCmd(c){
   if(t==='wait'){
     if(gPh[st]==='draw'||gPh[st]==='discard'){sendSnap();draw();return;}
     if(gClaims[st])return;
-    const hf=holdCancel();
+    const hf=claim?holdF:holdCancel();
     if(!gResume&&aiTimer){
       gResume={fn:aiTimer.fn,pid:aiTimer.pid,remain:Math.max(300,aiTimer.until-performance.now()),dur:aiTimer.dur};
       aiTok++;clearTimeout(aiTO);aiTimer=null;
@@ -1311,12 +1311,12 @@ async function netLoop(){
         if(o.guest_alive2&&!gAlive[3]){gAlive[3]=true;tip=gNm(3)+' 已加入';sendSnap();draw();}
         if(Array.isArray(o.cmds))for(const c of o.cmds)onGuestCmd(c);
       }
-      let gTO=false;
+      let gTO=false,gTOCont=-1;
       for(const st of [2,3]){
         const gc=gClaims[st];
-        if(gc&&gc.dl&&performance.now()>gc.dl){gClaims[st]=null;tip=gNm(st)+'超时跳过';gTO=true;}
+        if(gc&&gc.dl&&performance.now()>gc.dl){if(gc.cont>=0)gTOCont=gc.cont;gClaims[st]=null;tip=gNm(st)+'超时跳过';gTO=true;}
       }
-      if(gTO&&!(gClaims[2]||gClaims[3])&&!claim)resumeAfterClaims(holdF);
+      if(gTO&&!(gClaims[2]||gClaims[3])&&!claim)resumeAfterClaims(gTOCont>=0?gTOCont:holdF);
       const sg=netSig();
       if(sg!==lastNetSig){lastNetSig=sg;sendSnap();}
       guestLoopTimer=setTimeout(netLoop,350);
