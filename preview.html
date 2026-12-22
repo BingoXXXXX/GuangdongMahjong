@@ -1231,11 +1231,13 @@ function onGuestCmd(c){
     const g=gClaims[st];
     if(!g){sendSnap();draw();return;}
     const other=st===2?3:2;
-    gClaims[st]=null;gClaims[other]=null;gResume=null;claim=null;holdCancel();
-    if(c.act==='pong'){guestPong(st,g.from,g.tile);return;}
-    if(c.act==='kong'){guestKong(st,g.from,g.tile);return;}
+    gClaims[st]=null;gClaims[other]=null;holdCancel();
+    if(c.act==='pong'){gResume=null;claim=null;guestPong(st,g.from,g.tile);return;}
+    if(c.act==='kong'){gResume=null;claim=null;guestKong(st,g.from,g.tile);return;}
+    if(claim&&claim.resume){tip=gNm(st)+'跳过了 · 等待主机操作';sendSnap();draw();return;}
     tip=gNm(st)+'跳过了';
     resumeAfterClaims(g.cont);
+    claim=null;
     sendSnap();draw();return;
   }
   if(t==='selfwin'){
