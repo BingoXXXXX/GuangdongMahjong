@@ -1182,6 +1182,14 @@ function onGuestCmd(c){
     return;
   }
   if(t==='ping')return;
+  if(t==='exit'){
+    if(gAlive[st]){gAlive[st]=false;tip=gNm(st)+' 退出了 · 电脑接管';}
+    gClaims[st]=null;
+    if(currentSeat===st&&(gPh[st]==='draw'||gPh[st]==='discard')){gPh[st]='idle';aiSchedule(st,1200,()=>aiActWithHand(st));}
+    resumeAfterClaims(-1);
+    sendSnap();draw();
+    return;
+  }
   if(demoSettle||fakeSettle||wallOut){if(t==='restart'){skipRound();}return;}
   if(diceAnim)return;
   if(t==='discard'){

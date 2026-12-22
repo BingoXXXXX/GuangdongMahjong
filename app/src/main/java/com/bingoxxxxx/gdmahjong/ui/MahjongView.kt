@@ -171,25 +171,45 @@ class MahjongView @JvmOverloads constructor(
         for ((qx, qy) in pts) canvas.drawCircle(x + qx, y + qy, s * 0.09f, paint)
     }
     private fun drawMenu(canvas: Canvas, w: Float, h: Float) {
-        textPaint.textSize = h * 0.11f
-        textPaint.color = Color.WHITE
-        canvas.drawText("广东麻将 · 红中癞子", w / 2, h * 0.28f, textPaint)
-        textPaint.textSize = h * 0.045f
-        textPaint.color = Color.rgb(255, 224, 130)
-        canvas.drawText("单人对战 · 红中百搭 · 三档难度", w / 2, h * 0.40f, textPaint)
+        btnPaint.color = Color.argb(26, 255, 255, 255)
+        canvas.drawRoundRect(RectF(w * 0.04f, h * 0.05f, w * 0.96f, h * 0.92f), h * 0.03f, h * 0.03f, btnPaint)
+        val tw = w * 0.07f; val th = tw * 1.36f
+        val deco = listOf("中" to Color.rgb(198, 52, 44), "發" to Color.rgb(32, 118, 74), "北" to Color.rgb(28, 96, 60))
+        val cx0 = w / 2 - (deco.size * (tw + 8) - 8) / 2
+        val ty = h * 0.10f
+        textPaint.style = Paint.Style.FILL
+        deco.forEachIndexed { i, (g, c) ->
+            val x = cx0 + i * (tw + 8)
+            btnPaint.color = Color.WHITE
+            canvas.drawRoundRect(RectF(x, ty, x + tw, ty + th), tw * 0.16f, tw * 0.16f, btnPaint)
+            btnPaint.color = c
+            canvas.drawRoundRect(RectF(x + tw * 0.06f, ty + tw * 0.06f, x + tw - tw * 0.06f, ty + th - tw * 0.06f), tw * 0.12f, tw * 0.12f, btnPaint)
+            textPaint.textSize = tw * 0.5f
+            textPaint.color = Color.WHITE
+            canvas.drawText(g, x + tw / 2, ty + th / 2 + tw * 0.17f, textPaint)
+        }
+        textPaint.textSize = h * 0.075f
+        textPaint.color = Color.rgb(255, 214, 100)
+        canvas.drawText("广东麻将 · 红中癞子", w / 2, h * 0.27f, textPaint)
+        textPaint.textSize = h * 0.036f
+        textPaint.color = Color.rgb(222, 234, 222)
+        canvas.drawText("选择电脑难度", w / 2, h * 0.35f, textPaint)
         val levels = listOf("简单", "普通", "困难")
-        val descs = listOf("随机出牌，轻松上手", "靠搭子决策，有来有回", "算进张、做清一色、会防守")
-        val bw = w * 0.20f; val bh = h * 0.22f; val gap = w * 0.03f
+        val descs = listOf("随机出牌 · 轻松上手", "靠搭子决策 · 有来有回", "算进张做清一色 · 会防守")
+        val bw = w * 0.20f; val bh = h * 0.20f; val gap = w * 0.03f
         val startX = (w - (bw * 3 + gap * 2)) / 2
         for (i in levels.indices) {
-            val x = startX + i * (bw + gap); val y = h * 0.52f
+            val x = startX + i * (bw + gap); val y = h * 0.46f
             btnPaint.color = when (i) { 0 -> Color.rgb(120, 200, 140); 1 -> Color.rgb(230, 190, 80); else -> Color.rgb(220, 110, 90) }
             drawButton(canvas, levels[i], x, y, bw, bh)
-            textPaint.textSize = h * 0.028f
-            textPaint.color = Color.WHITE
-            canvas.drawText(descs[i], x + bw / 2, y + bh + h * 0.05f, textPaint)
+            textPaint.textSize = h * 0.024f
+            textPaint.color = Color.argb(210, 255, 255, 255)
+            canvas.drawText(descs[i], x + bw / 2, y + bh + h * 0.045f, textPaint)
             buttons.add(levels[i] to Rect(x.toInt(), y.toInt(), (x + bw).toInt(), (y + bh).toInt()))
         }
+        textPaint.textSize = h * 0.024f
+        textPaint.color = Color.argb(120, 255, 255, 255)
+        canvas.drawText("按返回键回到主页", w / 2, h * 0.86f, textPaint)
     }
     private fun drawTable(canvas: Canvas, w: Float, h: Float) {
         smallText.textSize = h * 0.035f
@@ -1625,6 +1645,16 @@ class MahjongView @JvmOverloads constructor(
         message = if (cl != null) me.optString("tip", "轮到你决策：碰 / 杠 / 跳过") else s.optString("tip", message)
         selectedIdx = -1
         invalidate()
+    }
+    fun isAtMenu(): Boolean = screen == Screen.MENU
+    fun exitToLobby() {
+        if (role == 2 && roomCode != null && screen == Screen.PLAYING) {
+            sendCmd(JSONObject().put("t", "exit"))
+        }
+        netActive = false
+        handler.removeCallbacksAndMessages(null)
+        if (role == 1 && roomCode != null) Cloud.deleteRoom(roomCode!!)
+        screen = Screen.MENU
     }
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
