@@ -859,6 +859,8 @@ const CEP='https://gd-mahjong-online-38964.app.workbuddy.host';
 const CKEY='wbpk_X9swYScEqUsRuaL373jOnI_3guQcNGI6qDQQauZsCJth4vhPZ7rJEW4';
 let netRole=0,roomCode=null,netOn=false,ver=-1,guestName='客人';
 let gNames={2:'',3:''},gAlive={2:false,3:false},gPh={2:'idle',3:'idle'};
+let seqSeen={2:[],3:[]},gSeq={2:0,3:0};
+let snapSq=0;
 let gClaims={2:null,3:null},gResume=null;
 let holdTO=null,holdF=-1,lastDiscardEpoch=0;
 let sfxQ=[],sfxSeq=0,lastSfxSeq=0,pingN=0;
@@ -947,10 +949,19 @@ async function createRoom(code){
 async function delRoom(code){
   try{await fetchT(CEP+'/.cloud/database/rest/mj_rooms?code=eq.'+code,{method:'DELETE',headers:{'x-wb-webapp-access-key':CKEY}});}catch(e){}
 }
-function sendCmd(o){
+let cmdSeq=0,pendingCmds=[],lastFlush=0,lastSq=-1;
+function sendCmd(o,noTrack){
   if(netRole<2||!roomCode)return;
-  o.p=netRole;
-  rpc('mj_push_cmd',{p_code:roomCode,p_cmd:o,p_name:guestName,p_sender:netRole}).catch(()=>{});
+  if(noTrack){rpc('mj_push_cmd',{p_code:roomCode,p_cmd:o,p_name:guestName,p_sender:netRole}).catch(()=>{});return;}
+  o.p=netRole;o.s=++cmdSeq;
+  pendingCmds.push({s:o.s,o});
+  if(pendingCmds.length>12)pendingCmds=pendingCmds.slice(-12);
+  flushCmd();
+}
+function flushCmd(){
+  if(netRole<2||!roomCode||!pendingCmds.length)return;
+  for(const pc of pendingCmds)rpc('mj_push_cmd',{p_code:roomCode,p_cmd:pc.o,p_name:guestName,p_sender:netRole}).catch(()=>{});
+  lastFlush=performance.now();
 }
 function sendSfx(o){
   if(netRole!==1||!roomCode||!netOn)return;
@@ -1004,6 +1015,8 @@ function sendSnap(){
   }else o.settle=null;
   if(wallOut)o.wallout=true;
   o.sfxQ=sfxQ.slice(-20);
+  o.ack={2:gSeq[2],3:gSeq[3]};
+  o.sq=++snapSq;
   o.tip=tip.replace(/^你按了/,'主机按了');
   rpc('mj_set_state',{p_code:roomCode,p_state:o}).catch(()=>{});
 }
@@ -1018,6 +1031,9 @@ function seatNm(st){
 function applySnap(s){
   const me=s&&s.g&&s.g[''+mySt()];
   if(!s||!me)return;
+  if(s.sq==null||s.sq<=lastSq)return;
+  lastSq=s.sq;
+  if(s.ack&&s.ack[''+mySt()]>0)pendingCmds=pendingCmds.filter(pc=>pc.s>s.ack[''+mySt()]);
   hand=me.hand.slice();
   isNew=!!me.isNew;
   myTurn=!!me.myTurn;sel=-1;hideIdx=-1;dragging=false;
@@ -1134,6 +1150,12 @@ function guestKong(st,f,t){
 function onGuestCmd(c){
   if(!c||!c.t)return;
   const st=c.p===3?3:2;
+  if(c.s!=null){
+    const sn=seqSeen[st];
+    if(sn.indexOf(c.s)>=0)return;
+    sn.push(c.s);if(sn.length>64)sn.shift();
+    if(c.s>gSeq[st])gSeq[st]=c.s;
+  }
   const t=c.t;
   if(t==='hi'){
     if(!gAlive[st]){gAlive[st]=true;gNames[st]=c.nm||gNames[st];tip=gNm(st)+' 已加入';sendSnap();draw();}
@@ -1268,16 +1290,17 @@ async function netLoop(){
       }
       const sg=netSig();
       if(sg!==lastNetSig){lastNetSig=sg;sendSnap();}
-      guestLoopTimer=setTimeout(netLoop,500);
+      guestLoopTimer=setTimeout(netLoop,350);
     }else{
       if(guestFirstHi){guestFirstHi=false;sendCmd({t:'hi',nm:guestName});}
       pingN++;
-      if(pingN%4===0)sendCmd({t:'ping'});
+      if(pingN%4===0)sendCmd({t:'ping'},true);
+      if(pendingCmds.length&&performance.now()-lastFlush>900)flushCmd();
       const row=await selRoom(roomCode,'state,ver').catch(()=>null);
       if(!netOn)return;
       if(row==null){tip='房间不存在或已解散';draw();}
       else if(row.ver!==ver){ver=row.ver;applySnap(row.state);}
-      guestLoopTimer=setTimeout(netLoop,450);
+      guestLoopTimer=setTimeout(netLoop,400);
     }
   }catch(e){
     if(netOn)guestLoopTimer=setTimeout(netLoop,1200);
@@ -1287,6 +1310,7 @@ function exitNet(){
   if(netRole===1&&roomCode)delRoom(roomCode);
   netOn=false;netRole=0;roomCode=null;ver=-1;lastNetSig='';
   gAlive={2:false,3:false};gNames={2:'',3:''};gPh={2:'idle',3:'idle'};
+  seqSeen={2:[],3:[]};gSeq={2:0,3:0};cmdSeq=0;pendingCmds=[];lastFlush=0;lastSq=-1;snapSq=0;
   gClaims={2:null,3:null};gResume=null;holdCancel();
   sfxQ=[];sfxSeq=0;lastSfxSeq=0;pingN=0;
   guestName='客人';netNames=null;currentSeat=0;guestFirstHi=false;
@@ -1375,7 +1399,7 @@ $('lg-go').onclick=async()=>{
     if(slot===-1){err.textContent='房间不存在 · 请核对码';return;}
     if(!slot){err.textContent='房间人已满（1主机+2客人）';return;}
     $('lobby').style.display='none';
-    netRole=slot;netOn=true;roomCode=code;ver=-1;guestFirstHi=true;pingN=0;
+    netRole=slot;netOn=true;roomCode=code;ver=-1;lastSq=-1;guestFirstHi=true;pingN=0;
     dealRound();
     isNew=false;myTurn=false;
     tip='已加入 · 等待主机同步…';
@@ -1570,7 +1594,7 @@ function resolveClaims(f,t){
     if(c>=2&&aiWantPong(q,t)){aiPong(q,t,f);return;}
   }
   if(canHumanClaim(f,t)&&!claim&&!gClaims[2]&&!gClaims[3]){
-    holdF=f;holdTO=setTimeout(()=>{holdTO=null;holdF=-1;continueTurn(f);},2000);
+    holdF=f;holdTO=setTimeout(()=>{holdTO=null;holdF=-1;continueTurn(f);},2600);
     return;
   }
   continueTurn(f);
