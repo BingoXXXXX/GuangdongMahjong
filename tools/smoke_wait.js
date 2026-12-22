@@ -102,22 +102,21 @@ function setup(opts) {
 }
 function pressWait(){ click(WAITX, WAITY); }
 
-console.log('场景1: 出牌后停一拍(有人可碰) -> 不按2秒后自动续走');
+console.log('场景1: 出牌可碰 -> 自动弹面板,不操作2.6秒后自动续走');
 setup({myPair:true});
 S.resolveClaims(3, 4);
-ok(!S.claim && !S.myTurn && S.holdTO != null, '停一拍启动(不开面板)');
+ok(S.claim && S.claim.canPong && S.holdTO != null, '可碰自动弹面板+停一拍启动');
 advance(1000);
-ok(!S.claim && !S.myTurn, '1秒时仍在等');
+ok(S.claim && !S.myTurn, '1秒时面板仍开');
 advance(1800);
-ok(S.myTurn && S.hand.length === 14, '2秒后自动摸牌续走');
+ok(!S.claim && S.myTurn && S.hand.length === 14, '2.6秒不操作自动跳过摸牌续走');
 
-console.log('场景2: 停一拍期间按等等 -> 碰生效');
+console.log('场景2: 出牌可碰 -> 面板自动弹出 -> 点碰生效');
 setup({myPair:true});
 S.resolveClaims(3, 4);
-pressWait();
-ok(S.claim && S.claim.canPong, '按等等 -> 弹碰杠面板');
-advance(5000);
-ok(S.claim && S.myMelds.length === 0, '面板开着等人操作(不自动关)');
+ok(S.claim && S.claim.canPong, '可碰 -> 碰杠面板自动弹出');
+advance(1000);
+ok(S.claim && S.myMelds.length === 0, '1秒时面板仍开(等人操作)');
 click(PONG[0], PONG[1]);
 ok(S.claim === null && S.myMelds.length === 1 && S.myMelds[0].t === 4, '点碰 -> 副露成功');
 ok(S.rivers[3].length === 0, '河顶牌被碰走');
@@ -141,10 +140,10 @@ ok(remain > 1900 && remain <= 2100, '剩余时间冻结(暂停期不消耗)');
 advance(2800);
 ok(!S.aiTimer, '恢复后AI按剩余时间行动');
 
-console.log('场景4: 停一拍期间按等等 -> 跳过 -> 续走');
+console.log('场景4: 面板自动弹出后点跳过 -> 续走');
 setup({myPair:true});
 S.resolveClaims(3, 4);
-pressWait();
+ok(S.claim, '面板自动弹出');
 click(PASS[0], PASS[1]);
 ok(!S.claim && S.myTurn && S.hand.length === 14, '跳过 -> 摸牌续走');
 

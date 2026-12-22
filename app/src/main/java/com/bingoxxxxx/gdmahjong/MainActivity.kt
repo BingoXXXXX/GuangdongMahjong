@@ -39,9 +39,9 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun startView(role: Int, code: String?) {
+    private fun startView(role: Int, code: String?, guestSeat: Int = 2) {
         lobbyNet = false
-        setContentView(MahjongView(this, role = role, roomCode = code))
+        setContentView(MahjongView(this, role = role, roomCode = code, guestSeat = guestSeat))
     }
 
     private fun createRoom() {
@@ -110,7 +110,19 @@ class MainActivity : Activity() {
                 if (!lobbyNet) return@runOnUiThread
                 if (row != null) {
                     Cloud.rpc("mj_ping_host", JSONObject().put("p_code", code)) { _, _ -> }
-                    startView(2, code)
+                    Cloud.rpc("mj_join_room", JSONObject().put("p_code", code).put("p_name", guestName())) { ok, v ->
+                        runOnUiThread {
+                            if (!lobbyNet) return@runOnUiThread
+                            var slot = if (ok) v else null
+                            if (slot is org.json.JSONArray && slot.length() > 0) slot = slot.optInt(0, 0)
+                            val s = (slot as? Int) ?: (slot as? java.lang.Number)?.toInt() ?: -2
+                            when (s) {
+                                2, 3 -> startView(2, code, s)
+                                0 -> { Toast.makeText(this, "房间人已满（1主机+2客人）", Toast.LENGTH_SHORT).show(); showLobby() }
+                                else -> { Toast.makeText(this, "房间不存在或已解散", Toast.LENGTH_SHORT).show(); showLobby() }
+                            }
+                        }
+                    }
                 } else {
                     Toast.makeText(this, "房间不存在", Toast.LENGTH_SHORT).show()
                     showLobby()
@@ -118,4 +130,6 @@ class MainActivity : Activity() {
             }
         }
     }
+
+    private fun guestName(): String = "手机客人" + (10..99).random()
 }
