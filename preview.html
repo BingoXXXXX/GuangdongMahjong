@@ -759,7 +759,6 @@ cv.addEventListener('pointerup',e=>{
       if(inRect(p,SELF[0],SELF[1],BW,BH)){myTurn=false;tip='已选择自摸 · 等待主机确认';sendCmd({t:'selfwin'});draw();return;}
       if(upT&&inRect(p,SELF[0],SELF[1]+GAP,BW,BH)){myTurn=false;tip='已选择补杠 · 等待主机确认';sendCmd({t:'addkong'});draw();return;}
       if(hdK&&inRect(p,SELF[0],SELF[1]+(upT?GAP*2:GAP),BW,BH)){myTurn=false;tip='已选择暗杠 · 等待主机确认';sendCmd({t:'hiddenkong'});draw();return;}
-      return;
     }
     if(inRect(p,SELF[0],SELF[1],BW,BH)){
       const dec=winCheck(hand,myMelds.length);
