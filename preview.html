@@ -139,7 +139,7 @@ function nextTile(){
   drawEpoch++;
   return deck.pop();
 }
-let claim=null;let claimSentAt=-9999;
+let claim=null;let claimSentAt=-9999;let claimSentKey='';
 let barGhost=null;
 let anim=null,animDone=null;
 let aiTimer=null;
@@ -698,9 +698,9 @@ cv.addEventListener('pointerup',e=>{
   if(claim){
     const ys=i=>CLAIM[1]+i*GAP;
     if(netRole>1){
-      if(inRect(p,CLAIM[0],ys(0),BW,BH)&&claim.canPong){claim=null;claimSentAt=performance.now();sendCmd({t:'claim',act:'pong'});tip='已选择碰 · 等待主机确认';draw();return;}
-      if(inRect(p,CLAIM[0],ys(1),BW,BH)&&claim.canKong){claim=null;claimSentAt=performance.now();sendCmd({t:'claim',act:'kong'});tip='已选择杠 · 等待主机确认';draw();return;}
-      if(inRect(p,CLAIM[0],ys(2),BW,BH)){claim=null;claimSentAt=performance.now();sendCmd({t:'claim',act:'skip'});tip='已跳过 · 等待主机同步';draw();return;}
+      if(inRect(p,CLAIM[0],ys(0),BW,BH)&&claim.canPong){claimSentKey=claim.tile+'_'+claim.from;claimSentAt=performance.now();claim=null;sendCmd({t:'claim',act:'pong'});tip='已选择碰 · 等待主机确认';draw();return;}
+      if(inRect(p,CLAIM[0],ys(1),BW,BH)&&claim.canKong){claimSentKey=claim.tile+'_'+claim.from;claimSentAt=performance.now();claim=null;sendCmd({t:'claim',act:'kong'});tip='已选择杠 · 等待主机确认';draw();return;}
+      if(inRect(p,CLAIM[0],ys(2),BW,BH)){claimSentKey=claim.tile+'_'+claim.from;claimSentAt=performance.now();claim=null;sendCmd({t:'claim',act:'skip'});tip='已跳过 · 等待主机同步';draw();return;}
       return;
     }
     if(inRect(p,CLAIM[0],ys(0),BW,BH)&&!claim.canPong){tip='这张牌碰不了';draw();return;}
@@ -876,7 +876,7 @@ const CKEY='wbpk_X9swYScEqUsRuaL373jOnI_3guQcNGI6qDQQauZsCJth4vhPZ7rJEW4';
 let netRole=0,roomCode=null,netOn=false,ver=-1,guestName='客人';
 let gNames={2:'',3:''},gAlive={2:false,3:false},gPh={2:'idle',3:'idle'};
 let seqSeen={2:[],3:[]},gSeq={2:0,3:0};
-let snapSq=0;
+let snapSq=0;let snapDirty=false;
 let gClaims={2:null,3:null},gResume=null;
 let holdTO=null,holdF=-1,lastDiscardEpoch=0;
 let sfxQ=[],sfxSeq=0,lastSfxSeq=0,pingN=0,netPing=-1,netPingAvg=-1;
@@ -1028,16 +1028,16 @@ function sendSnap(){
     o.dice={n:diceAnim.n,first:diceAnim.first,remain:Math.max(200,diceAnim.start+diceAnim.dur+900-performance.now())};
   }else o.dice=null;
   if(demoSettle){
-    o.settle={title:demoSettle.title,mults:demoSettle.mults,baseMult:demoSettle.baseMult,final:demoSettle.final,horses:demoSettle.horses,hit:demoSettle.hit,delta:demoSettle.delta.map(d=>{const si=AI_NAMES.indexOf(d[0]);return[si<0?0:si,d[1]];}),baofrom:(demoSettle.baofrom!=null?demoSettle.baofrom:-1),isFalseWin:false};
+    o.settle={title:demoSettle.title,mults:demoSettle.mults,baseMult:demoSettle.baseMult,final:demoSettle.final,horses:demoSettle.horses,hit:demoSettle.hit,delta:demoSettle.delta.map(d=>[d[0],d[1]]),baofrom:(demoSettle.baofrom!=null?demoSettle.baofrom:-1),isFalseWin:false};
   }else if(fakeSettle){
-    o.settle={isFalseWin:true,horses:fakeSettle.horses.map(t=>[t,true]),hit:0,delta:fakeSettle.delta.map(d=>{const si=AI_NAMES.indexOf(d[0]);return[si<0?0:si,d[1]];})};
+    o.settle={isFalseWin:true,horses:fakeSettle.horses.map(t=>[t,true]),hit:0,delta:fakeSettle.delta.map(d=>[d[0],d[1]])};
   }else o.settle=null;
   if(wallOut)o.wallout=true;
   o.sfxQ=sfxQ.slice(-20);
   o.ack={2:gSeq[2],3:gSeq[3]};
   o.sq=++snapSq;
   o.tip=tip.replace(/^你按了/,'主机按了');
-  rpc('mj_set_state',{p_code:roomCode,p_state:o}).catch(()=>{});
+  rpc('mj_set_state',{p_code:roomCode,p_state:o}).catch(()=>{snapDirty=true;});
 }
 const vOf=st=>(st-mySt()+4)%4;
 function dispName(st){return st===mySt()?'你':(netNames&&netNames[st])||AI_NAMES[st];}
@@ -1093,17 +1093,18 @@ function applySnap(s){
     diceAnim={n:s.dice.n,first:vOf(s.dice.first),start:performance.now(),dur:Math.max(1,s.dice.remain)};
   }else diceAnim=null;
   const cl=me.claim;
-  if(cl&&performance.now()>claimSentAt+1300){
+  const dupClaim=cl&&claimSentKey===cl.tile+'_'+cl.from&&performance.now()<claimSentAt+1300;
+  if(cl&&!dupClaim){
     claim={tile:cl.tile,from:(cl.from>=0?vOf(cl.from):-1),canPong:!!cl.canPong,canKong:!!cl.canKong,blocking:true};
   }else if(!cl){claim=null;}
   const stt=s.settle;
   if(stt){
     wallOut=false;
     if(stt.isFalseWin){
-      fakeSettle={horses:(stt.horses||[]).map(a=>a[0]),delta:(stt.delta||[]).map(d=>[dispName(d[0]),d[1]])};
+      fakeSettle={horses:(stt.horses||[]).map(a=>a[0]),delta:(stt.delta||[]).map(d=>[d[0],d[1]])};
       demoSettle=null;
     }else{
-      demoSettle={title:stt.title,mults:stt.mults||[],baseMult:stt.baseMult||1,final:stt.final||0,horses:(stt.horses||[]).map(a=>[a[0],a[1]]),hit:stt.hit||0,delta:(stt.delta||[]).map(d=>[dispName(d[0]),d[1]]),baofrom:(stt.baofrom!=null?stt.baofrom:-1)};
+      demoSettle={title:stt.title,mults:stt.mults||[],baseMult:stt.baseMult||1,final:stt.final||0,horses:(stt.horses||[]).map(a=>[a[0],a[1]]),hit:stt.hit||0,delta:(stt.delta||[]).map(d=>[d[0],d[1]]),baofrom:(stt.baofrom!=null?stt.baofrom:-1)};
       fakeSettle=null;
     }
   }else{
@@ -1213,7 +1214,7 @@ function onGuestCmd(c){
   }
   if(t==='wait'){
     if(gPh[st]==='draw'||gPh[st]==='discard'){sendSnap();draw();return;}
-    if(gClaims[st])return;
+    if(gClaims[st]){sendSnap();draw();return;}
     const hf=claim?holdF:holdCancel();
     if(!gResume&&aiTimer){
       gResume={fn:aiTimer.fn,pid:aiTimer.pid,remain:Math.max(300,aiTimer.until-performance.now()),dur:aiTimer.dur};
@@ -1332,7 +1333,7 @@ async function netLoop(){
       }
       if(gTO&&!(gClaims[2]||gClaims[3])&&!claim)resumeAfterClaims(gTOCont>=0?gTOCont:holdF);
       const sg=netSig();
-      if(sg!==lastNetSig){lastNetSig=sg;sendSnap();}
+      if(sg!==lastNetSig||snapDirty){lastNetSig=sg;snapDirty=false;sendSnap();}
       guestLoopTimer=setTimeout(netLoop,50);
     }else{
       if(guestFirstHi){guestFirstHi=false;sendCmd({t:'hi',nm:guestName});}
@@ -1356,7 +1357,7 @@ function exitNet(){
   if(netRole===1&&roomCode)delRoom(roomCode);
   netOn=false;netRole=0;roomCode=null;ver=-1;lastNetSig='';
   gAlive={2:false,3:false};gNames={2:'',3:''};gPh={2:'idle',3:'idle'};
-  seqSeen={2:[],3:[]};gSeq={2:0,3:0};cmdSeq=0;pendingCmds=[];lastFlush=0;lastSq=-1;snapSq=0;
+  seqSeen={2:[],3:[]};gSeq={2:0,3:0};cmdSeq=0;pendingCmds=[];lastFlush=0;lastSq=-1;snapSq=0;snapDirty=false;claimSentKey='';
   gClaims={2:null,3:null};gResume=null;holdCancel();
   sfxQ=[];sfxSeq=0;lastSfxSeq=0;pingN=0;netPing=-1;netPingAvg=-1;
   guestName='客人';netNames=null;currentSeat=0;guestFirstHi=false;
