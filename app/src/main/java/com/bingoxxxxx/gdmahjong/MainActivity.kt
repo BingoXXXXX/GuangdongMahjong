@@ -113,9 +113,14 @@ class MainActivity : Activity() {
                     Cloud.rpc("mj_join_room", JSONObject().put("p_code", code).put("p_name", guestName())) { ok, v ->
                         runOnUiThread {
                             if (!lobbyNet) return@runOnUiThread
-                            var slot = if (ok) v else null
+                            var slot: Any? = if (ok) v else null
                             if (slot is org.json.JSONArray && slot.length() > 0) slot = slot.optInt(0, 0)
-                            val s = (slot as? Int) ?: (slot as? java.lang.Number)?.toInt() ?: -2
+                            val s = when (val r = slot) {
+                                is Int -> r
+                                is java.lang.Long -> r.toInt()
+                                is String -> (r.trim().toDoubleOrNull() ?: -2.0).toInt()
+                                else -> -2
+                            }
                             when (s) {
                                 2, 3 -> startView(2, code, s)
                                 0 -> { Toast.makeText(this, "房间人已满（1主机+2客人）", Toast.LENGTH_SHORT).show(); showLobby() }
