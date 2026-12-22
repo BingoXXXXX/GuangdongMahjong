@@ -67,6 +67,6 @@ class WinCheckerTest {
         e.startRound(dealerId = 0)
         assertEquals(14, e.players[0].hand.size)
         assertEquals(13, e.players[1].hand.size)
-        assertEquals(136 - 13 * 4 - 1, e.wall.size)
+        assertEquals(136 - 13 * 4 - 1 - 6, e.wall.size)
     }
 }
