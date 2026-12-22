@@ -36,7 +36,7 @@ class MahjongView @JvmOverloads constructor(
     private var claimDeadline = 0L     
     private var newTileIdx = -1        
     private var roundGen = 0           
-    private val claimTimeout = Runnable {
+    private val claimTimeout: Runnable = Runnable {
         val ctx: ClaimCtx = claimCtx ?: return@Runnable
         if (role == 2) {
             handler.removeCallbacks(claimTimeout)
