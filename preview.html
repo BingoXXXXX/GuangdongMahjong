@@ -371,7 +371,19 @@ function drawSettings(){
     x.fillText([0,1,2,3].map(st=>dispName(st)+' '+fmtP(scores[vOf(st)])).join('      '),W/2,H*.22);
     x.fillStyle='#9fc4ae';x.font='600 20px sans-serif';
     x.fillText((netRole===1?'房间码：'+roomCode+' · 你是房主':'联机对战 · 房间 '+roomCode),W/2,H*.31);
-    btn('退出联机（回单机）',W/2-W*.31,H*.585,W*.62,H*.075,'#b85a4a');
+    x.fillStyle='#ffe082';x.font='600 22px sans-serif';
+    x.fillText('每马积分',W/2,H*.40);
+    const pw=W*.12;
+    if(netRole===1){
+      btn('－',W/2-W*.26,H*.42,pw,H*.085,'#506e5f');
+      btn(fmtP(horsePts),W/2-pw/2,H*.42,pw,H*.085,'#3c554b');
+      btn('＋',W/2+W*.26-pw,H*.42,pw,H*.085,'#506e5f');
+    }else{
+      btn(fmtP(horsePts),W/2-pw/2,H*.42,pw,H*.085,'#3c554b');
+      x.fillStyle='#9fc4ae';x.font='600 18px sans-serif';
+      x.fillText('由房主调整',W/2,H*.535);
+    }
+    btn('退出联机（回单机）',W/2-W*.31,H*.62,W*.62,H*.075,'#b85a4a');
     return;
   }
   if(recordsOpen){drawRecords();return;}
@@ -657,7 +669,12 @@ cv.addEventListener('pointerup',e=>{
         return;
       }
       if(inRect(p,W*.85,H*.035,W*.11,H*.07)){settingsOpen=false;draw();return;}
-      if(inRect(p,W/2-W*.31,H*.585,W*.62,H*.075)){settingsOpen=false;exitNet();draw();return;}
+      const pw=W*.12;
+      if(netRole===1){
+        if(inRect(p,W/2-W*.26,H*.42,pw,H*.085)){horsePts=Math.max(.5,horsePts-.5);saveScores();sendSnap();tip='每马积分已调整为 '+fmtP(horsePts)+' · 已同步';draw();return;}
+        if(inRect(p,W/2+W*.26-pw,H*.42,pw,H*.085)){horsePts=Math.min(8,horsePts+.5);saveScores();sendSnap();tip='每马积分已调整为 '+fmtP(horsePts)+' · 已同步';draw();return;}
+      }else if(inRect(p,W/2-W*.26,H*.42,W*.52,H*.085)){tip='每马积分由房主调整';draw();return;}
+      if(inRect(p,W/2-W*.31,H*.62,W*.62,H*.075)){settingsOpen=false;exitNet();draw();return;}
       return;
     }
     const dw2=W*.17,pw=W*.12;
@@ -1269,7 +1286,7 @@ function netSig(){
     gClaims[3]===null?'-':(gClaims[3].tile+'@'+gClaims[3].from),
     gPh[2],gPh[3],currentSeat,lastDiscard,lastDiscardP,
     wallOut?1:0,demoSettle?demoSettle.title:'-',fakeSettle?1:0,
-    diceAnim?diceAnim.n+'_'+diceAnim.first:'-',tip,scores.join(','),sfxSeq,
+    diceAnim?diceAnim.n+'_'+diceAnim.first:'-',tip,scores.join(','),sfxSeq,horsePts,
     gAlive[2]?1:0,gAlive[3]?1:0,
     gAlive[2]?aiHands[1].join(','):'',
     gAlive[3]?aiHands[2].join(','):''].join('|');
