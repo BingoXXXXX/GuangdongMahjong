@@ -446,26 +446,34 @@ function drawRecords(){
 function drawSettle(s){
   x.fillStyle='rgba(0,0,0,.82)';x.fillRect(0,0,W,H);
   x.fillStyle='#fff';x.font='600 42px sans-serif';x.textAlign='center';
-  x.fillText(s.title,W/2,H*.20);
+  x.fillText(s.title,W/2,H*.17);
   x.fillStyle='#ffe082';x.font='600 22px sans-serif';
-  x.fillText('翻倍：'+s.mults.map(m=>m[0]+'×'+m[1]).join('  '),W/2,H*.29);
+  x.fillText('番：'+s.mults.map(m=>m[0]+'×'+m[1]).join('  '),W/2,H*.24);
+  if(s.winHand&&s.winHand.length){
+    x.fillStyle='#fff';x.font='600 20px sans-serif';x.textAlign='left';
+    x.fillText('胡的牌：',W*.06,H*.315);
+    const hw=44,hh=hw*1.35,htotal=s.winHand.length*hw*1.13;
+    let hx=W/2-htotal/2;const hy=H*.33;
+    s.winHand.forEach(t=>{tile(hx,hy,hw,hh,t,1);hx+=hw*1.13;});
+  }
   x.fillStyle='#fff';x.font='600 20px sans-serif';x.textAlign='left';
-  x.fillText('翻马（牌头6张）：',W*.10,H*.41);
+  x.fillText('翻马（牌头6张）：',W*.06,H*.485);
   const tw=52,th=tw*1.35,total=s.horses.length*tw*1.15;
-  let tx=W/2-total/2;const ty=H*.44;
+  let tx=W/2-total/2;const ty=H*.505;
   s.horses.forEach(([t,hit])=>{
     tile(tx,ty,tw,th,t,1);
     if(hit){x.strokeStyle='#ffd75e';x.lineWidth=3;x.strokeRect(tx-2,ty-2,tw+4,th+4);}
     tx+=tw*1.15;
   });
   x.fillStyle='#ffd75e';x.font='600 22px sans-serif';x.textAlign='center';
-  x.fillText('中'+s.hit+'马',W*.90,ty+th*.62);
+  x.fillText('中'+s.hit+'马',W*.94,ty+th*.62);
   x.fillStyle='#fff';x.font='600 24px sans-serif';
-  x.fillText('总分：马'+s.hit+' × 番'+s.baseMult+' × '+fmtP(horsePts)+(s.hit<1?'（无马按1马算）':'')+' → '+fmtP(s.final)+'分',W/2,H*.68);
+  const hm=Math.max(s.hit,1)+(s.selfPts||0);
+  x.fillText('总分：马'+hm+(s.selfPts?'（中'+s.hit+'马+自摸1）':(s.hit<1?'（无马按1马算）':''))+' × 番'+s.baseMult+' × '+fmtP(horsePts)+' → '+fmtP(s.final)+'分',W/2,H*.69);
   x.fillStyle='#cfe8d6';x.font='600 20px sans-serif';
-  x.fillText(s.delta.map(d=>dispName(d[0])+' '+(d[1]>=0?'+':'')+d[1]).join('    '),W/2,H*.74);
+  x.fillText(s.delta.map(d=>dispName(d[0])+' '+(d[1]>=0?'+':'')+d[1]).join('    '),W/2,H*.745);
   if(s.baofrom>=0){x.fillStyle='#ff9d8a';x.fillText(dispName(s.baofrom)+'放杠 · 包三家',W/2,H*.78);}
-  btn('继续',W/2-W*.10,H*.80,W*.20,H*.12,'#e6b43c');
+  btn('继续',W/2-W*.10,H*.81,W*.20,H*.12,'#e6b43c');
 }
 function drawWallOut(){
   x.fillStyle='rgba(0,0,0,.82)';x.fillRect(0,0,W,H);
@@ -566,7 +574,6 @@ function calcMults(dec,selfDraw){
     else if(num.length===0&&hasH)mults.push(['字一色',4]);
     else if(num.length===1&&hasH)mults.push(['混一色',2]);
   }
-  if(selfDraw)mults.push(['自摸',2]);
   if(!mults.length)mults.push(['平胡',1]);
   let mult=1;for(const m of mults)mult*=m[1];
   return{mults,mult};
@@ -582,7 +589,7 @@ function genHorses(winner=0){
   return horses;
 }
 const AI_NAMES=['你','阿强','阿珍','阿明'];
-function makeSettle(dec,selfDraw,loser,winner=0){
+function makeSettle(dec,selfDraw,loser,winner=0,winHand=null){
   const horses=genHorses(winner);
   const hit=horses.filter(h=>h[1]).length;
   const f=calcMults(dec,selfDraw);
@@ -590,7 +597,7 @@ function makeSettle(dec,selfDraw,loser,winner=0){
   kongRep=null;
   if(kf!==null)f.mults.push(['杠上开花',2]);
   const mult=f.mult*(kf!==null?2:1);
-  const hb=Math.max(hit,1);
+  const hb=Math.max(hit,1)+(selfDraw?1:0);
   const final=hb*horsePts*mult;
   const d=[0,0,0,0];
   if(selfDraw&&kf!==null&&kf>=0){d[winner]=final*3;d[kf]=-final*3;}
@@ -598,7 +605,7 @@ function makeSettle(dec,selfDraw,loser,winner=0){
   else{for(let i=0;i<4;i++)d[i]=i===winner?final*3:(i===loser?-final*3:0);}
   for(let i=0;i<4;i++)scores[i]+=d[i];
   saveScores();
-  return{title:seatNm(winner)+' '+(selfDraw?'自摸':'胡牌')+(kf!==null?'(杠开花)':'')+' · 马'+hit+'×番'+mult+' → '+fmtP(final)+'分',mults:f.mults,baseMult:mult,final,horses,hit,delta:d.map((v,i)=>[i,v]),baofrom:(kf!==null&&kf>=0)?kf:-1};
+  return{title:seatNm(winner)+' '+(selfDraw?'自摸':'胡牌')+(kf!==null?'(杠开花)':'')+' · 马'+hb+'×番'+mult+' → '+fmtP(final)+'分',mults:f.mults,baseMult:mult,final,horses,hit,selfPts:selfDraw?1:0,winHand:(winHand||[]).slice().sort((a,b)=>a-b),delta:d.map((v,i)=>[i,v]),baofrom:(kf!==null&&kf>=0)?kf:-1};
 }
 function genFake(loser){
   const ls=loser||0;
@@ -763,7 +770,7 @@ cv.addEventListener('pointerup',e=>{
     }
     if(inRect(p,SELF[0],SELF[1],BW,BH)){
       const dec=winCheck(hand,myMelds.length);
-      if(dec){demoSettle=makeSettle(dec,true,-1);voice('zimo',false);}
+      if(dec){demoSettle=makeSettle(dec,true,-1,0,hand.slice());voice('zimo',false);}
       else{fakeSettle=genFake();voice('zhahu',false);}
       draw();return;
     }
@@ -1032,7 +1039,7 @@ function sendSnap(){
     o.dice={n:diceAnim.n,first:diceAnim.first,remain:Math.max(200,diceAnim.start+diceAnim.dur+900-performance.now())};
   }else o.dice=null;
   if(demoSettle){
-    o.settle={title:demoSettle.title,mults:demoSettle.mults,baseMult:demoSettle.baseMult,final:demoSettle.final,horses:demoSettle.horses,hit:demoSettle.hit,delta:demoSettle.delta.map(d=>[d[0],d[1]]),baofrom:(demoSettle.baofrom!=null?demoSettle.baofrom:-1),isFalseWin:false};
+    o.settle={title:demoSettle.title,mults:demoSettle.mults,baseMult:demoSettle.baseMult,final:demoSettle.final,horses:demoSettle.horses,hit:demoSettle.hit,selfPts:demoSettle.selfPts||0,winHand:demoSettle.winHand||[],delta:demoSettle.delta.map(d=>[d[0],d[1]]),baofrom:(demoSettle.baofrom!=null?demoSettle.baofrom:-1),isFalseWin:false};
   }else if(fakeSettle){
     o.settle={isFalseWin:true,horses:fakeSettle.horses.map(t=>[t,true]),hit:0,delta:fakeSettle.delta.map(d=>[d[0],d[1]])};
   }else o.settle=null;
@@ -1111,7 +1118,7 @@ function applySnap(s){
       fakeSettle={horses:(stt.horses||[]).map(a=>a[0]),delta:(stt.delta||[]).map(d=>[d[0],d[1]])};
       demoSettle=null;
     }else{
-      demoSettle={title:stt.title,mults:stt.mults||[],baseMult:stt.baseMult||1,final:stt.final||0,horses:(stt.horses||[]).map(a=>[a[0],a[1]]),hit:stt.hit||0,delta:(stt.delta||[]).map(d=>[d[0],d[1]]),baofrom:(stt.baofrom!=null?stt.baofrom:-1)};
+      demoSettle={title:stt.title,mults:stt.mults||[],baseMult:stt.baseMult||1,final:stt.final||0,horses:(stt.horses||[]).map(a=>[a[0],a[1]]),hit:stt.hit||0,selfPts:stt.selfPts||0,winHand:stt.winHand||[],delta:(stt.delta||[]).map(d=>[d[0],d[1]]),baofrom:(stt.baofrom!=null?stt.baofrom:-1)};
       fakeSettle=null;
     }
   }else{
@@ -1251,7 +1258,7 @@ function onGuestCmd(c){
   if(t==='selfwin'){
     if((gPh[st]==='draw'||gPh[st]==='discard')&&currentSeat===st){
       const dec=winCheck(aiHands[st-1],aiMelds[st-1].length);
-      if(dec){demoSettle=makeSettle(dec,true,-1,st);voice('zimo',false);sendSfx({n:'zimo',female:false});}
+      if(dec){demoSettle=makeSettle(dec,true,-1,st,aiHands[st-1].slice());voice('zimo',false);sendSfx({n:'zimo',female:false});}
       else{fakeSettle=genFake(st);voice('zhahu',false);sendSfx({n:'zhahu'});}
       sendSnap();draw();
     }
@@ -1592,7 +1599,7 @@ function aiActWithHand(p){
   if(demoSettle||fakeSettle||wallOut)return;
   const h=aiHands[p-1];
   const dec=winCheck(h,aiMelds[p-1].length);
-  if(dec){aiWin(p,dec,-1);return;}
+  if(dec){aiWin(p,dec,-1,h.slice());return;}
   const um=aiMelds[p-1].find(m=>!m.kong&&h.includes(m.t));
   if(um){
     let rm=0;aiHands[p-1]=aiHands[p-1].filter(v=>{if(v===um.t&&rm<1){rm++;return false;}return true;});
@@ -1686,10 +1693,10 @@ function aiKong(q,t,f){
   draw();
   aiSchedule(q,1200,()=>aiActWithHand(q));
 }
-function aiWin(q,dec,from){
+function aiWin(q,dec,from,wh){
   aiTok++;clearTimeout(aiTO);aiTimer=null;claim=null;holdCancel();
   const self=from<0;
-  demoSettle=makeSettle(dec,self,from,q);
+  demoSettle=makeSettle(dec,self,from,q,wh);
   voice(self?'zimo':'win',q===2);
   draw();
   if(netRole===1)sendSnap();
