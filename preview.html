@@ -126,7 +126,7 @@ let isNew=false;
 let myTurn=false;
 let sel=-1;
 let dragI=-1,dragX=0,dragInsert=-1,dragging=false,slid=false;
-let hideIdx=-1;
+let hideIdx=-1;let optDiscard=-1,optDiscardAt=-9999;
 let lastDiscard=-1,lastRect=null,lastDiscardP=-1;
 let rivers=[[],[],[],[]];
 let tip='轮到你出牌：点击选牌再点出 · 上滑快出 · 左右拖理牌';
@@ -461,7 +461,7 @@ function drawSettle(s){
   x.fillStyle='#ffd75e';x.font='600 22px sans-serif';x.textAlign='center';
   x.fillText('中'+s.hit+'马',W*.90,ty+th*.62);
   x.fillStyle='#fff';x.font='600 24px sans-serif';
-  x.fillText('总分：基本'+s.baseMult+'分 + 翻马'+s.hit+'×'+fmtP(horsePts)+' → '+fmtP(s.final)+'分',W/2,H*.68);
+  x.fillText('总分：马'+s.hit+' × 番'+s.baseMult+' × '+fmtP(horsePts)+(s.hit<1?'（无马按1马算）':'')+' → '+fmtP(s.final)+'分',W/2,H*.68);
   x.fillStyle='#cfe8d6';x.font='600 20px sans-serif';
   x.fillText(s.delta.map(d=>dispName(d[0])+' '+(d[1]>=0?'+':'')+d[1]).join('    '),W/2,H*.74);
   if(s.baofrom>=0){x.fillStyle='#ff9d8a';x.fillText(dispName(s.baofrom)+'放杠 · 包三家',W/2,H*.78);}
@@ -590,14 +590,15 @@ function makeSettle(dec,selfDraw,loser,winner=0){
   kongRep=null;
   if(kf!==null)f.mults.push(['杠上开花',2]);
   const mult=f.mult*(kf!==null?2:1);
-  const final=mult+hit*horsePts;
+  const hb=Math.max(hit,1);
+  const final=hb*horsePts*mult;
   const d=[0,0,0,0];
   if(selfDraw&&kf!==null&&kf>=0){d[winner]=final*3;d[kf]=-final*3;}
   else if(selfDraw){for(let i=0;i<4;i++)d[i]=i===winner?final*3:-final;}
   else{for(let i=0;i<4;i++)d[i]=i===winner?final*3:(i===loser?-final*3:0);}
   for(let i=0;i<4;i++)scores[i]+=d[i];
   saveScores();
-  return{title:seatNm(winner)+' '+(selfDraw?'自摸':'胡牌')+(kf!==null?'(杠开花)':'')+' · 基本'+mult+'分+'+hit+'马 → '+fmtP(final)+'分',mults:f.mults,baseMult:mult,final,horses,hit,delta:d.map((v,i)=>[i,v]),baofrom:(kf!==null&&kf>=0)?kf:-1};
+  return{title:seatNm(winner)+' '+(selfDraw?'自摸':'胡牌')+(kf!==null?'(杠开花)':'')+' · 马'+hit+'×番'+mult+' → '+fmtP(final)+'分',mults:f.mults,baseMult:mult,final,horses,hit,delta:d.map((v,i)=>[i,v]),baofrom:(kf!==null&&kf>=0)?kf:-1};
 }
 function genFake(loser){
   const ls=loser||0;
@@ -997,8 +998,11 @@ function playSfxEvent(e){
 }
 function hostNames(){return ['主机','阿强',gAlive[2]?(gNames[2]||'客人1'):'阿珍',gAlive[3]?(gNames[3]||'客人2'):'阿明'];}
 function stOfName(n){const i=hostNames().indexOf(n);return i>=0?i:0;}
+let snapInFlight=false,snapQueued=false;
 function sendSnap(){
   if(netRole!==1||!roomCode||!netOn)return;
+  if(snapInFlight){snapQueued=true;return;}
+  snapInFlight=true;
   const o={};
   o.round=roundNo;
   const melds={},riversW={},cnts={};
@@ -1037,7 +1041,7 @@ function sendSnap(){
   o.ack={2:gSeq[2],3:gSeq[3]};
   o.sq=++snapSq;
   o.tip=tip.replace(/^你按了/,'主机按了');
-  rpc('mj_set_state',{p_code:roomCode,p_state:o}).catch(()=>{snapDirty=true;});
+  rpc('mj_set_state',{p_code:roomCode,p_state:o}).catch(()=>{snapDirty=true;}).finally(()=>{snapInFlight=false;if(snapQueued){snapQueued=false;sendSnap();}});
 }
 const vOf=st=>(st-mySt()+4)%4;
 function dispName(st){return st===mySt()?'你':(netNames&&netNames[st])||AI_NAMES[st];}
@@ -1054,8 +1058,11 @@ function applySnap(s){
   lastSq=s.sq;
   if(s.ack&&s.ack[''+mySt()]>0)pendingCmds=pendingCmds.filter(pc=>pc.s>s.ack[''+mySt()]);
   const oldHand=hand,oldSel=sel,oldHide=hideIdx,oldDrag=dragging;
-  hand=me.hand.slice();
-  isNew=!!me.isNew;
+  const opt=(optDiscard>=0&&performance.now()-optDiscardAt<2500)?optDiscard:-1;
+  const echoOld=opt>=0&&oldHand&&me.hand.length===oldHand.length&&me.hand.every((v,i)=>v===oldHand[i]);
+  if(!echoOld)optDiscard=-1;
+  hand=echoOld?oldHand.slice():me.hand.slice();
+  isNew=echoOld?isNew:!!me.isNew;
   myTurn=!!me.myTurn;
   const handSame=oldHand&&oldHand.length===hand.length&&oldHand.every((v,i)=>v===hand[i]);
   sel=handSame?oldSel:-1;
@@ -1357,7 +1364,7 @@ function exitNet(){
   if(netRole===1&&roomCode)delRoom(roomCode);
   netOn=false;netRole=0;roomCode=null;ver=-1;lastNetSig='';
   gAlive={2:false,3:false};gNames={2:'',3:''};gPh={2:'idle',3:'idle'};
-  seqSeen={2:[],3:[]};gSeq={2:0,3:0};cmdSeq=0;pendingCmds=[];lastFlush=0;lastSq=-1;snapSq=0;snapDirty=false;claimSentKey='';
+  seqSeen={2:[],3:[]};gSeq={2:0,3:0};cmdSeq=0;pendingCmds=[];lastFlush=0;lastSq=-1;snapSq=0;snapDirty=false;claimSentKey='';optDiscard=-1;snapInFlight=false;snapQueued=false;
   gClaims={2:null,3:null};gResume=null;holdCancel();
   sfxQ=[];sfxSeq=0;lastSfxSeq=0;pingN=0;netPing=-1;netPingAvg=-1;
   guestName='客人';netNames=null;currentSeat=0;guestFirstHi=false;
@@ -1462,7 +1469,7 @@ function doDiscard(i){
     const sx=r?r.x:W/2-tw0/2, sy=r?r.y:H-th0-14;
     sfx('clack');
     hand.splice(i,1);
-    isNew=false;sel=-1;myTurn=false;hideIdx=i;
+    isNew=false;sel=-1;myTurn=false;hideIdx=i;optDiscard=t;optDiscardAt=performance.now();
     const [ex,ey]=riverPos(0,rivers[0].length);
     startAnim(t,sx,sy,ex,ey,350,()=>{
       if(rivers[0][rivers[0].length-1]!==t)rivers[0].push(t);
