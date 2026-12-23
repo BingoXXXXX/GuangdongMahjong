@@ -139,7 +139,7 @@ function nextTile(){
   drawEpoch++;
   return deck.pop();
 }
-let claim=null;let claimSentAt=-9999;let claimSentKey='';let gHoldUntil=0;
+let claim=null;let claimSentAt=-9999;let claimSentKey='';let gHoldUntil=0;let gRestart={2:false,3:false},hostWaitNext=false;
 let barGhost=null;
 let anim=null,animDone=null;
 let aiTimer=null;
@@ -675,7 +675,12 @@ cv.addEventListener('pointerup',e=>{
     const bx=W/2-W*.10,by=H*.80,bw=W*.20,bh=H*.12;
     if(inRect(p,bx,by,bw,bh)){
       if(netRole>1){demoSettle=null;fakeSettle=null;wallOut=false;sendCmd({t:'restart'});tip='等待主机开局…';draw();return;}
-      demoSettle=null;fakeSettle=null;wallOut=false;myMelds=[];nextRoundHost();draw();
+      demoSettle=null;fakeSettle=null;wallOut=false;myMelds=[];
+      if(netRole===1&&(gAlive[2]||gAlive[3])){
+        hostWaitNext=true;
+        if(!hostTryNext())tip='等待'+[2,3].filter(s2=>gAlive[s2]).map(gNm).join('、')+'点继续…';
+      }else nextRoundHost();
+      draw();
     }
     return;
   }
@@ -875,6 +880,7 @@ function startDice(cb){
   setTimeout(()=>{if(!diceAnim||diceAnim.n!==n)return;const c=diceAnim.cb;diceAnim=null;cb(n,first);},2500);
 }
 function beginRound(){
+  hostWaitNext=false;gRestart={2:false,3:false};
   dealRound();
   currentSeat=0;
   tip='掷骰子决定谁先出牌…';
@@ -897,7 +903,7 @@ let snapSq=0;let snapDirty=false;
 let gClaims={2:null,3:null},gResume=null;
 let holdTO=null,holdF=-1,lastDiscardEpoch=0,holdAt=0;
 let sfxQ=[],sfxSeq=0,lastSfxSeq=0,pingN=0,netPing=-1,netPingAvg=-1;
-let currentSeat=0,roundNo=1,netNames=null,guestFirstHi=false,lastNetSig='';
+let currentSeat=0,roundNo=1,netNames=null,guestFirstHi=false,lastNetSig='',hostName='主机';
 function mySt(){return netRole>1?(netRole===3?3:2):0;}
 function netG1(){return gAlive[2];}
 function netG2(){return gAlive[3];}
@@ -906,6 +912,13 @@ function pingColor(){return netPingAvg<0?'#ffd75e':(netPingAvg<250?'#9fe8a8':(ne
 function gNm(st){return st===2?(gNames[2]||'客人1'):(gNames[3]||'客人2');}
 function isHumanSt(st){return st===0||(netRole===1&&(st===2||st===3)&&gAlive[st]);}
 function holdCancel(){const f=holdTO!=null?holdF:-1;if(holdTO){clearTimeout(holdTO);holdTO=null;}holdF=-1;return f;}
+function gReady(){for(const st of [2,3])if(gAlive[st]&&!gRestart[st])return false;return true;}
+function hostTryNext(){
+  if(!gReady())return false;
+  hostWaitNext=false;gRestart={2:false,3:false};
+  demoSettle=null;fakeSettle=null;wallOut=false;myMelds=[];
+  nextRoundHost();sendSnap();draw();return true;
+}
 function canSkipAI(){
   if(!aiTimer)return false;
   if(netRole>1)return aiTimer.pst===1;
@@ -1012,7 +1025,7 @@ function playSfxEvent(e){
   else if(e.n==='liuju')sfx('liuju');
   else voice(e.n,!!e.female);
 }
-function hostNames(){return ['主机','阿强',gAlive[2]?(gNames[2]||'客人1'):'阿珍',gAlive[3]?(gNames[3]||'客人2'):'阿明'];}
+function hostNames(){return [hostName||'主机','阿强',gAlive[2]?(gNames[2]||'客人1'):'阿珍',gAlive[3]?(gNames[3]||'客人2'):'阿明'];}
 function stOfName(n){const i=hostNames().indexOf(n);return i>=0?i:0;}
 let snapInFlight=false,snapQueued=false;
 function sendSnap(){
@@ -1215,12 +1228,21 @@ function onGuestCmd(c){
   if(t==='exit'){
     if(gAlive[st]){gAlive[st]=false;tip=gNm(st)+' 退出了 · 电脑接管';}
     gClaims[st]=null;
+    if(hostWaitNext&&hostTryNext())return;
     if(currentSeat===st&&(gPh[st]==='draw'||gPh[st]==='discard')){gPh[st]='idle';aiSchedule(st,1200,()=>aiActWithHand(st));}
     resumeAfterClaims(-1);
     sendSnap();draw();
     return;
   }
-  if(demoSettle||fakeSettle||wallOut){if(t==='restart'){skipRound();}return;}
+  if(demoSettle||fakeSettle||wallOut){
+    if(t==='restart'){
+      gRestart[st]=true;
+      if(hostWaitNext&&hostTryNext())return;
+      tip=gNm(st)+'已点继续 · 等待其他玩家';
+      sendSnap();draw();
+    }
+    return;
+  }
   if(diceAnim)return;
   if(t==='discard'){
     if((gPh[st]!=='draw'&&gPh[st]!=='discard')||currentSeat!==st)return;
@@ -1434,6 +1456,7 @@ function hostWait(code){
 }
 $('lg-solo').onclick=()=>{$('lobby').style.display='none';exitNet();};
 $('lg-host').onclick=()=>{
+  const hn=$('lg-name');if(hn)hostName=hn.value.trim()||'主机';
   $('lg-main').style.display='none';$('lg-joinbox').style.display='none';
   $('lg-wait').style.display='block';$('lg-code').textContent='…';$('lg-waittip').textContent='创建房间中…';
   (async()=>{
