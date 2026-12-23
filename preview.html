@@ -1653,33 +1653,9 @@ function resolveClaims(f,t){
     if(c>=3){aiKong(q,t,f);return;}
     if(c>=2&&aiWantPong(q,t)){aiPong(q,t,f);return;}
   }
-  const fresh=lastDiscardEpoch===drawEpoch&&f>=0&&t>=0;
-  const hc=fresh?hand.filter(v=>v===t).length:0;
-  const dn=f===0?'你':((netRole===1&&f>=2&&gAlive[f])?gNm(f):AI_NAMES[f]);
-  let waited=false;
-  if(hc>=2&&!claim){
-    claim={tile:fresh?t:-1,from:f,canPong:hc>=2,canKong:hc>=3,waitOpen:false,resume:null,cont:f};
-    tip=dn+'打出 '+tname(t)+(hc>=3?' —— 可碰/杠！':' —— 可碰！');
-    waited=true;
-  }
-  for(const st of [2,3]){
-    if(st===f||!isHumanSt(st)||gClaims[st])continue;
-    const gc=fresh?aiHands[st-1].filter(v=>v===t).length:0;
-    if(gc>=2){
-      gClaims[st]={tile:fresh?t:-1,from:f,canPong:gc>=2,canKong:gc>=3,cont:f,selfTip:dn+'打出 '+tname(t)+(gc>=3?' —— 可碰/杠！':' —— 可碰！'),dl:performance.now()+6500};
-      tip=gNm(st)+'可碰/杠 · 等待选择';
-      waited=true;
-    }
-  }
-  if(waited){
+  if(canHumanClaim(f,t)&&!claim&&!gClaims[2]&&!gClaims[3]){
     holdF=f;
-    holdTO=setTimeout(()=>{
-      holdTO=null;holdF=-1;
-      claim=null;
-      if(gClaims[2]||gClaims[3])return;
-      continueTurn(f);
-    },2600);
-    draw();
+    holdTO=setTimeout(()=>{holdTO=null;holdF=-1;continueTurn(f);},2600);
     return;
   }
   continueTurn(f);
