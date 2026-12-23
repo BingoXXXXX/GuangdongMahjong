@@ -139,7 +139,7 @@ function nextTile(){
   drawEpoch++;
   return deck.pop();
 }
-let claim=null;let claimSentAt=-9999;let claimSentKey='';
+let claim=null;let claimSentAt=-9999;let claimSentKey='';let gHoldUntil=0;
 let barGhost=null;
 let anim=null,animDone=null;
 let aiTimer=null;
@@ -354,7 +354,16 @@ function draw(){
       if(upgradeKongTile()){btn('补杠',SELF[0],gy,BW,BH,'#78aae6');gy+=GAP;}
       if(hasConcealedKong())btn('暗杠',SELF[0],gy,BW,BH,'#78aae6');
     }else{
-      if(!anim&&!diceAnim)btn('等等',WAIT[0],WAIT[1],BW,BH,'#eb6446');
+      if(!anim&&!diceAnim){
+        btn('等等',WAIT[0],WAIT[1],BW,BH,'#eb6446');
+        const rem=holdTO!=null?2600-(performance.now()-holdAt):(netRole>1&&gHoldUntil>performance.now()?gHoldUntil-performance.now():0);
+        if(rem>0){
+          const frac=Math.max(0,Math.min(1,rem/2600));
+          x.fillStyle='rgba(0,0,0,.45)';x.fillRect(WAIT[0]+3,WAIT[1]+BH-BH*.18-3,BW-6,BH*.14);
+          x.fillStyle='#ffe082';x.fillRect(WAIT[0]+3,WAIT[1]+BH-BH*.18-3,(BW-6)*frac,BH*.14);
+          setTimeout(()=>{if(holdTO!=null||gHoldUntil>performance.now())draw();},80);
+        }
+      }
       if(aiTimer&&!anim&&canSkipAI())btn('跳过',WAIT[0],WAIT[1]+GAP*.92,BW,BH*.85,'#969ea5');
     }
   }
@@ -886,7 +895,7 @@ let gNames={2:'',3:''},gAlive={2:false,3:false},gPh={2:'idle',3:'idle'};
 let seqSeen={2:[],3:[]},gSeq={2:0,3:0};
 let snapSq=0;let snapDirty=false;
 let gClaims={2:null,3:null},gResume=null;
-let holdTO=null,holdF=-1,lastDiscardEpoch=0;
+let holdTO=null,holdF=-1,lastDiscardEpoch=0,holdAt=0;
 let sfxQ=[],sfxSeq=0,lastSfxSeq=0,pingN=0,netPing=-1,netPingAvg=-1;
 let currentSeat=0,roundNo=1,netNames=null,guestFirstHi=false,lastNetSig='';
 function mySt(){return netRole>1?(netRole===3?3:2):0;}
@@ -1038,6 +1047,7 @@ function sendSnap(){
   if(diceAnim){
     o.dice={n:diceAnim.n,first:diceAnim.first,remain:Math.max(200,diceAnim.start+diceAnim.dur+900-performance.now())};
   }else o.dice=null;
+  o.holdRemain=holdTO!=null?Math.max(0,2600-(performance.now()-holdAt)):0;
   if(demoSettle){
     o.settle={title:demoSettle.title,mults:demoSettle.mults,baseMult:demoSettle.baseMult,final:demoSettle.final,horses:demoSettle.horses,hit:demoSettle.hit,selfPts:demoSettle.selfPts||0,winHand:demoSettle.winHand||[],delta:demoSettle.delta.map(d=>[d[0],d[1]]),baofrom:(demoSettle.baofrom!=null?demoSettle.baofrom:-1),isFalseWin:false};
   }else if(fakeSettle){
@@ -1106,6 +1116,7 @@ function applySnap(s){
   if(s.dice){
     diceAnim={n:s.dice.n,first:vOf(s.dice.first),start:performance.now(),dur:Math.max(1,s.dice.remain)};
   }else diceAnim=null;
+  gHoldUntil=s.holdRemain>0?performance.now()+s.holdRemain:0;
   const cl=me.claim;
   const dupClaim=cl&&claimSentKey===cl.tile+'_'+cl.from&&performance.now()<claimSentAt+1300;
   if(cl&&!dupClaim){
@@ -1661,7 +1672,7 @@ function resolveClaims(f,t){
     if(c>=2&&aiWantPong(q,t)){aiPong(q,t,f);return;}
   }
   if(canHumanClaim(f,t)&&!claim&&!gClaims[2]&&!gClaims[3]){
-    holdF=f;
+    holdF=f;holdAt=performance.now();
     holdTO=setTimeout(()=>{holdTO=null;holdF=-1;continueTurn(f);},2600);
     return;
   }
